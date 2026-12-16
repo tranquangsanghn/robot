@@ -6,14 +6,15 @@
   const UI = (Sim.UI = {});
 
   // ---- canvas co theo kích thước hiển thị (độ nét cao) ----
+  // dùng kích thước bố cục (clientWidth/Height), không bị ảnh hưởng khi canvas nằm trong khối 3D đang xoay
   UI.fit = function (cv) {
     const dpr = window.devicePixelRatio || 1;
-    const r = cv.getBoundingClientRect();
-    const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+    const W = cv.clientWidth || 1, H = cv.clientHeight || 1;
+    const w = Math.max(1, Math.round(W * dpr)), h = Math.max(1, Math.round(H * dpr));
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     const ctx = cv.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    return { ctx, W: r.width, H: r.height };
+    return { ctx, W, H };
   };
 
   // ---- biểu đồ cuộn theo thời gian ----

@@ -288,13 +288,17 @@
 
   Sim.renderBody = function (ctx, W, H, st) {
     const B = Sim.BOX, E = Sim.ENV, SF = Sim.SURF;
-    const k0 = Math.min((W * 0.86) / (2 * B.halfW), (H * 0.62) / B.height);
+    const human = st.model === 'human';
+    // khung vuông (khối lập phương) hẹp hơn hộp: giữ cỡ theo chiều cao, camera bám theo vật theo chiều ngang
+    const k0 = Math.min((W * 1.6) / (2 * B.halfW), (H * 0.62) / B.height);
     const yh = H * 0.34;
     const Y0 = H * 0.8;
     const D = (Y0 - yh) / k0; // chiều cao camera (m)
+    const comX = human ? st.px + st.s * st.D.com[0] : Sim.OBJ[st.model].com(st.obj)[0];
+    const pan = Math.max(0, B.halfW + 0.3 - W / (2 * k0));
+    const cam = Math.max(-pan, Math.min(pan, comX)); // camera ngang (m)
     const cx = W / 2;
-    const proj = (x, y, q) => [cx + x * k0 * q, yh + D * k0 * q - y * k0 * q];
-    const human = st.model === 'human';
+    const proj = (x, y, q) => [cx + (x - cam) * k0 * q, yh + D * k0 * q - y * k0 * q];
 
     // nền: không gian
     const bg = ctx.createLinearGradient(0, 0, 0, H);
@@ -303,8 +307,8 @@
     for (const [x, y, r] of STARS) { ctx.fillStyle = `rgba(200,220,255,${0.25 + 0.3 * r})`; ctx.fillRect(x * W, y * H, r, r); }
 
     // camera phóng to quanh người khi nằm (người nằm rất thấp, nhất là em bé)
-    const mapX = (x) => cx + x * k0;
-    const fx = human ? mapX(st.px + st.s * st.D.com[0]) : cx;
+    const mapX = (x) => cx + (x - cam) * k0;
+    const fx = human ? mapX(comX) : cx;
     const lieB = human ? st.lieBlend : 0;
     const zoom = 1 + (Math.min(5, 3.4 / Sim.H) - 1) * lieB;
     ctx.save();
@@ -388,7 +392,7 @@
 
     if (human) {
       const sink = E.ground && st.air.supported ? SF.sink : 0; // lún trên cát / đệm
-      const map = (p) => [cx + (st.px + st.s * p[0]) * k0, Y0 - (p[1] - sink) * k0];
+      const map = (p) => [cx + (st.px + st.s * p[0] - cam) * k0, Y0 - (p[1] - sink) * k0];
       Sim.drawFigure(ctx, st.D.Kw, map, k0, st.s >= 0 ? 'R' : 'L', { A: st.A });
       drawProps(ctx, st.D.Kw, st.A, map, k0);
       if (st.slip > 0.05 && st.air.supported) { // vệt trượt dưới chân trụ
@@ -399,7 +403,7 @@
         }
       }
     } else {
-      Sim.drawObjectModel(ctx, st, (p) => [cx + p[0] * k0, Y0 - p[1] * k0], k0);
+      Sim.drawObjectModel(ctx, st, (p) => [cx + (p[0] - cam) * k0, Y0 - p[1] * k0], k0);
     }
 
     // cạnh trước của hộp (kính)

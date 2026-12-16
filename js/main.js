@@ -116,8 +116,9 @@
   }
   $('partSel').addEventListener('change', (e) => setPart(e.target.value));
   // bấm lên màn hình Tham số để chọn bộ phận gần nhất (bấm chỗ trống: về toàn thân)
+  // offsetX/Y đã tính ngược phép xoay 3D của khối
   $('xrayCanvas').addEventListener('click', (e) => {
-    const r = e.currentTarget.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    const x = e.offsetX, y = e.offsetY;
     let best = null, bd = 60 * 60;
     for (const a of st.anchors) {
       const d = (a.p[0] - x) * (a.p[0] - x) + (a.p[1] - y) * (a.p[1] - y);
@@ -180,6 +181,28 @@
     $('viewBtn').classList.toggle('on', st.detail);
     document.body.classList.toggle('simple', !st.detail);
   });
+  // ---- hai khối lập phương 3D: xoay bằng chuột; thu nhỏ / phóng to (15% ⇄ 85% diện tích) ----
+  for (const s of document.querySelectorAll('.cube-stage')) UI.cube(s);
+  let big = null; // null: chia đôi · 'bodyPanel' / 'xrayPanel': khối đang phóng to
+  function setLayout(b) {
+    big = b;
+    const m = document.querySelector('main');
+    m.classList.toggle('big-body', b === 'bodyPanel');
+    m.classList.toggle('big-xray', b === 'xrayPanel');
+    for (const p of ['bodyPanel', 'xrayPanel']) {
+      const el = $(p), state = !b ? '' : b === p ? 'big' : 'small';
+      el.classList.toggle('small', state === 'small');
+      el.querySelector('[data-win=min]').textContent = state === 'small' ? '⧉' : '−';
+      el.querySelector('[data-win=min]').title = state === 'small' ? 'Khôi phục (chia đôi)' : 'Thu nhỏ (15% diện tích)';
+      el.querySelector('[data-win=max]').textContent = state === 'big' ? '⧉' : '□';
+      el.querySelector('[data-win=max]').title = state === 'big' ? 'Khôi phục (chia đôi)' : 'Phóng to (85% diện tích)';
+    }
+  }
+  for (const p of ['bodyPanel', 'xrayPanel']) {
+    const other = p === 'bodyPanel' ? 'xrayPanel' : 'bodyPanel';
+    $(p).querySelector('[data-win=min]').addEventListener('click', () => setLayout(big === other ? null : other));
+    $(p).querySelector('[data-win=max]').addEventListener('click', () => setLayout(big === p ? null : p));
+  }
   $('labels').addEventListener('change', (e) => (st.labels = e.target.checked));
   $('recBtn').addEventListener('click', () => {
     st.recording = !st.recording;

@@ -27,6 +27,7 @@ js/render-body.js    màn hình trái "Model" (hộp lơ lửng ngoài không gi
 js/render-xray.js    màn hình phải "Tham số" (X-quang người; khung phóng to bộ phận Sim.xrayFrame dùng chung)
 js/render-objects.js vẽ bóng / chó / xe ở cả hai màn hình
 js/ui.js             biểu đồ, bảng, thanh trượt, thẻ bộ phận
+js/cube.js           khối lập phương 3D (CSS 3D) chứa canvas Model / Tham số: kéo xoay, cuộn phóng to, nút ⟲
 js/main.js           vòng lặp mô phỏng, chọn model / tuổi / hành động / môi trường / bộ phận, ghi dữ liệu, xuất CSV
 ```
 
@@ -63,7 +64,8 @@ Hướng phát triển (xem `README.md`): 3D (Three.js) và mặt phẳng trán,
 - Chế độ hiển thị: mặc định **Simple** (chỉ hai màn hình, không chữ thông số trên canvas, không nhãn X-quang, ẩn thẻ số liệu và chú thích; riêng thanh trượt Điều khiển tay vẫn hiện). **Detail** hiện đủ. Phần tử chỉ dành cho Detail gắn class `detail-only`; chữ / nhãn vẽ trên canvas kiểm tra `st.detail`. Ngoại lệ: khi người dùng chọn một bộ phận (≠ Toàn thân), thẻ bộ phận và nhãn của riêng bộ phận đó hiện ở cả hai chế độ. Thêm tính năng thì thêm vào đúng chỗ, không đổi bố cục khi người dùng chưa yêu cầu.
 - Bộ phận mặc định là *Toàn thân* (màn hình Tham số như cũ); chọn bộ phận thì phóng to bằng `st.xcam` (làm mượt trong `main.js`), vùng ngoài bị làm tối (`Sim.xrayHighlight`). Renderer trả về danh sách điểm `{ id, p }` để bấm chọn bộ phận trên canvas.
 - Mã màu X-quang giữ thống nhất: màu cơ = mức kích hoạt · vòng khớp = mô-men tải · mũi tên vàng = phản lực đất · dấu hồng = trọng tâm.
-- Canvas theo `devicePixelRatio` (`UI.fit()`), vẽ lại mỗi khung trong `frame()`.
+- Hai màn hình là **hai khối lập phương 3D** (`js/cube.js`, CSS 3D – không dùng thư viện): canvas là lát cắt vuông ở giữa khối, kéo chuột để xoay, cuộn để phóng to khung nhìn. Nút − / □ ở tiêu đề mỗi khối: một khối thu nhỏ chiếm 15% diện tích, khối kia 85% (`main.big-body` / `main.big-xray`); bấm ⧉ để chia đôi lại. Khối thu nhỏ chỉ giữ tên và nút.
+- Canvas theo `devicePixelRatio` (`UI.fit()` dùng `clientWidth/Height` vì canvas nằm trong khối đang xoay), vẽ lại mỗi khung trong `frame()`. Toạ độ bấm trên canvas lấy bằng `e.offsetX/Y` (đã tính ngược phép xoay 3D); kéo xoay không tính là bấm.
 
 ## Nguyên tắc dữ liệu xuất (CSV)
 
