@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BioSim – Mô phỏng xương, khớp và cơ</title>
-<meta name="claude:search" content="Mô phỏng sinh cơ học tương tác: bên trái là người đi bộ, chạy hoặc squat trong một chiếc hộp, bên phải là hình X-quang xương, khớp và cơ đang co theo thời gian thực. Có biểu đồ góc khớp, phản lực đất, mô-men khớp, mức kích hoạt cơ và xuất CSV. Giống một bộ mô phỏng huấn luyện robot hình người hay phần mềm phân tích dáng đi.">
+<title>Robot</title>
+<meta name="claude:search" content="Mô phỏng sinh cơ học tương tác, chọn model trẻ em, người lớn hoặc người già: bên trái là người đi bộ, chạy hoặc squat trong một chiếc hộp, bên phải là hình X-quang xương, khớp và cơ đang co theo thời gian thực. Có biểu đồ góc khớp, phản lực đất, mô-men khớp, mức kích hoạt cơ và xuất CSV. Giống một bộ mô phỏng huấn luyện robot hình người hay phần mềm phân tích dáng đi.">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -12,11 +12,15 @@
   <div class="brand">
     <span class="logo">◎</span>
     <div>
-      <h1>BioSim</h1>
-      <p>Mô phỏng phối hợp xương – khớp – cơ (mặt phẳng dọc, động lực học ngược)</p>
+      <h1>Robot</h1>
     </div>
   </div>
   <div class="controls">
+    <div class="seg" id="modelSeg" title="Chọn model cơ thể">
+      <button data-model="child">Trẻ em</button>
+      <button data-model="adult" class="active">Người lớn</button>
+      <button data-model="elderly">Người già</button>
+    </div>
     <div class="seg" id="modeSeg">
       <button data-mode="walk" class="active">Đi bộ</button>
       <button data-mode="run">Chạy</button>
@@ -66,7 +70,7 @@
 </section>
 
 <footer>
-  Mô hình: người 1,75 m / 70 kg, tỉ lệ đoạn thân theo Winter. Góc khớp lấy từ đường cong dáng đi tham chiếu;
+  Model: <span id="footerModel">Người lớn: 1,75 m / 70 kg</span>; tỉ lệ đoạn thân theo Winter. Góc khớp lấy từ đường cong dáng đi tham chiếu;
   mô-men khớp tính bằng tĩnh học + quán tính gần đúng, phản lực đất hướng về trọng tâm. Đây là mô hình giáo dục, chưa phải dữ liệu lâm sàng.
 </footer>
 

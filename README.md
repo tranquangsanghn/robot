@@ -1,7 +1,8 @@
-# BioSim – Mô phỏng phối hợp xương · khớp · cơ
+# Robot
 
 Web mô phỏng cơ thể người để nghiên cứu chuyển động, làm nền cho chế tạo robot / huấn luyện mô hình.
 
+- **Chọn model**: Trẻ em (1,28 m / 26 kg), Người lớn (1,75 m / 70 kg), Người già (1,66 m / 64 kg). Mỗi model có tỉ lệ đoạn thân, sức cơ, nhịp bước và dáng riêng (người già: bước ngắn, gối hơi khuỵu, lưng khom, cơ yếu hơn nên % kích hoạt cao hơn).
 - **Màn hình trái**: người chuyển động trong một chiếc hộp (đi bộ, chạy, squat, điều khiển tay). Tự quay đầu khi chạm vách.
 - **Màn hình phải**: "X-quang" mặt phẳng dọc: xương, khớp, cơ. Màu cơ = mức kích hoạt, vòng khớp = mô-men tải, mũi tên vàng = phản lực đất, dấu hồng = trọng tâm.
 - **Bảng số liệu**: góc khớp, phản lực đất, mô-men khớp, kích hoạt 14 nhóm cơ mỗi bên.
@@ -16,7 +17,8 @@ Hoặc chạy một server tĩnh: `python3 -m http.server` rồi vào http://loc
 
 | Thành phần | Cách làm |
 |---|---|
-| Kích thước | Người 1,75 m / 70 kg, tỉ lệ đoạn và khối lượng theo Winter |
+| Kích thước | 3 model (trẻ em / người lớn / người già), tỉ lệ đoạn và khối lượng theo Winter, chỉnh riêng cho trẻ em |
+| Sức cơ | Mô-men cực đại: trẻ em 30%, người già 60% so với người lớn; quán tính ~ M·H² |
 | Động học | Chuỗi khớp 2D: thân → háng → gối → cổ chân → bàn chân; vai → khuỷu → cổ tay |
 | Chuyển động | Đường cong góc khớp tham chiếu (nội suy Catmull-Rom tuần hoàn) |
 | Tiếp đất | Chân thấp nhất chạm sàn, không trượt → tự sinh ra vận tốc tiến |

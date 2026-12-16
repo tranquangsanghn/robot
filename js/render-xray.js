@@ -21,11 +21,12 @@
 
   Sim.renderXray = function (ctx, W, H, st) {
     const D = st.D, Kw = D.Kw;
-    const k = Math.min(H / 2.12, W / 1.25);
-    const groundY = H - 0.06 * k;
+    const kp = Math.min(H / 2.12, W / 1.25); // px/m cho vị trí
+    const k = kp * Sim.S; // px/m cho kích thước xương, cơ (theo cỡ người)
+    const groundY = H - 0.06 * kp;
     const camX = st.camX;
     const cx = W / 2;
-    const toScr = (x, y) => [cx + (x - camX) * k, groundY - y * k];
+    const toScr = (x, y) => [cx + (x - camX) * kp, groundY - y * kp];
     const map = (p) => toScr(st.px + st.s * p[0], p[1]);
     const near = st.s >= 0 ? 'R' : 'L', far = near === 'R' ? 'L' : 'R';
     const SP = (seg, side, t, o) => map(Sim.segPoint(Kw, seg, side, t, o));
@@ -37,8 +38,8 @@
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
     // lưới mm
     ctx.strokeStyle = 'rgba(90,160,220,0.06)'; ctx.lineWidth = 1;
-    const step = 0.1 * k;
-    const x0 = (cx - camX * k) % step;
+    const step = 0.1 * kp;
+    const x0 = (cx - camX * kp) % step;
     for (let x = x0; x < W; x += step) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
     for (let y = groundY % step; y < H; y += step) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
     ctx.strokeStyle = 'rgba(120,200,255,0.35)';
@@ -53,7 +54,7 @@
     oc.setTransform(ctx.getTransform());
     oc.globalCompositeOperation = 'source-over';
     oc.clearRect(0, 0, W, H);
-    Sim.drawFigure(oc, Kw, map, k, near);
+    Sim.drawFigure(oc, Kw, map, kp, near);
     oc.globalCompositeOperation = 'source-in';
     oc.fillStyle = 'rgba(120,170,230,1)';
     oc.fillRect(0, 0, W, H);
@@ -204,16 +205,17 @@
       // hộp sọ
       const ha = Kw.headAngle;
       const up = [Math.sin(ha), Math.cos(ha)], fw = [Math.cos(ha), -Math.sin(ha)];
-      const Hp = (f, u) => map([Kw.head[0] + fw[0] * f + up[0] * u, Kw.head[1] + fw[1] * f + up[1] * u]);
+      const hs = Sim.S * (Sim.PROFILE.headScale || 1), kh = k * (Sim.PROFILE.headScale || 1);
+      const Hp = (f, u) => (f *= hs, u *= hs, map([Kw.head[0] + fw[0] * f + up[0] * u, Kw.head[1] + fw[1] * f + up[1] * u]));
       const hc2 = Hp(0, 0.01);
-      blob(hc2, 0.098, 0.105, 0, 1, 0.22);
+      blob(hc2, 0.098 * hs / Sim.S, 0.105 * hs / Sim.S, 0, 1, 0.22);
       ctx.strokeStyle = 'rgba(215,240,255,0.6)'; ctx.lineWidth = Math.max(1.5, 0.007 * k);
-      ctx.beginPath(); ctx.ellipse(hc2[0], hc2[1], 0.098 * k, 0.105 * k, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(hc2[0], hc2[1], 0.098 * kh, 0.105 * kh, 0, 0, Math.PI * 2); ctx.stroke();
       polyFill([Hp(0.05, 0.0), Hp(0.1, -0.01), Hp(0.105, -0.06), Hp(0.09, -0.1), Hp(0.05, -0.12), Hp(0.0, -0.1), Hp(-0.02, -0.04)], 1, 0.25);
       ctx.globalCompositeOperation = 'source-over';
       ctx.fillStyle = 'rgba(1,6,12,0.7)';
       const eye = Hp(0.062, 0.0);
-      ctx.beginPath(); ctx.arc(eye[0], eye[1], 0.02 * k, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(eye[0], eye[1], 0.02 * kh, 0, Math.PI * 2); ctx.fill();
     };
 
     // thứ tự vẽ: phía xa -> trục -> phía gần

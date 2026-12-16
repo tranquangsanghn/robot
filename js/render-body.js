@@ -48,6 +48,8 @@
     const alpha = opts.alpha ?? 1;
     ctx.save();
     ctx.globalAlpha = alpha;
+    const kHead = k * Sim.S * (Sim.PROFILE.headScale || 1); // kích thước đầu
+    k *= Sim.S; // độ dày chi theo cỡ người
     const P = (p) => map(p);
     const seg = (side, s, t, off) => P(Sim.segPoint(Kw, s, side, t, off));
 
@@ -94,13 +96,13 @@
     const hc = P(Kw.head);
     const fwd = map([Kw.head[0] + 1, Kw.head[1]])[0] > hc[0] ? 1 : -1;
     ctx.fillStyle = COL.skin;
-    ctx.beginPath(); ctx.ellipse(hc[0], hc[1], 0.095 * k, 0.115 * k, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(hc[0] + fwd * 0.09 * k, hc[1] + 0.005 * k, 0.022 * k, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(hc[0], hc[1], 0.095 * kHead, 0.115 * kHead, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(hc[0] + fwd * 0.09 * kHead, hc[1] + 0.005 * kHead, 0.022 * kHead, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = COL.hair;
-    ctx.beginPath(); ctx.ellipse(hc[0] - fwd * 0.012 * k, hc[1] - 0.04 * k, 0.1 * k, 0.085 * k, 0, Math.PI, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(hc[0] - fwd * 0.06 * k, hc[1] - 0.01 * k, 0.045 * k, 0.07 * k, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(hc[0] - fwd * 0.012 * kHead, hc[1] - 0.04 * kHead, 0.1 * kHead, 0.085 * kHead, 0, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(hc[0] - fwd * 0.06 * kHead, hc[1] - 0.01 * kHead, 0.045 * kHead, 0.07 * kHead, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#222';
-    ctx.beginPath(); ctx.arc(hc[0] + fwd * 0.055 * k, hc[1] - 0.012 * k, 0.009 * k, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(hc[0] + fwd * 0.055 * kHead, hc[1] - 0.012 * kHead, 0.009 * kHead, 0, Math.PI * 2); ctx.fill();
 
     // phía gần
     limbLeg(near, 1.05);

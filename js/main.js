@@ -15,18 +15,30 @@
   };
   for (const m of Sim.MUSCLES) { st.act.R[m.id] = 0; st.act.L[m.id] = 0; st.act.C[m.id] = 0; }
 
-  // chiều dài nghỉ của cơ (tư thế đứng thẳng)
-  st.restLen = {};
-  {
+  // áp dụng hồ sơ cơ thể: kích thước, sức cơ, chiều dài nghỉ của cơ, chuỗi Fourier chậu
+  function applyProfile(id) {
+    Sim.setProfile(id);
+    Sim.applyProfileDynamics();
+    st.restLen = {}; // chiều dài nghỉ của cơ (tư thế đứng thẳng)
     const z = { hip: 0, knee: 0, ankle: 0, shoulder: 0, elbow: 0 };
     const K = Sim.forwardKinematics({ trunk: 0, R: { ...z }, L: { ...z } });
     for (const m of Sim.MUSCLES) {
       const [a, b] = Sim.muscleEnds(K, m, 'R');
       st.restLen[m.id] = Math.hypot(a[0] - b[0], a[1] - b[1]);
     }
+    for (const k of ['walk', 'run', 'squat']) Sim.prepareMotion(Sim.MOTIONS[k]);
+    st.anchor = null; st.hist = []; st.footprints = [];
+    const pf = Sim.PROFILE;
+    $('footerModel').textContent = `${pf.name} (${pf.desc}): ${pf.H.toFixed(2).replace('.', ',')} m / ${pf.M} kg, sức cơ ${Math.round(pf.strength * 100)}% người lớn`;
   }
-
-  for (const k of ['walk', 'run', 'squat']) Sim.prepareMotion(Sim.MOTIONS[k]);
+  applyProfile('adult');
+  document.querySelectorAll('#modelSeg button').forEach((b) =>
+    b.addEventListener('click', () => {
+      document.querySelectorAll('#modelSeg button').forEach((x) => x.classList.remove('active'));
+      b.classList.add('active');
+      applyProfile(b.dataset.model);
+    })
+  );
 
   // ---- điều khiển ----
   const motion = () => Sim.MOTIONS[st.mode];
@@ -63,7 +75,7 @@
   // ---- một bước mô phỏng ----
   function step(dt) {
     const mo = motion();
-    const rate = st.speed / mo.period; // chu kỳ / giây
+    const rate = st.speed / Sim.period(mo); // chu kỳ / giây
     if (!st.paused) { st.phase += dt * rate; st.time += dt; }
     const h = 0.004; // bước pha cho đạo hàm số
     const E0 = Sim.evaluate(mo, st.phase);
@@ -122,7 +134,7 @@
 
   // ---- ghi dữ liệu -> CSV (dùng cho huấn luyện / điều khiển robot) ----
   function record(A, D) {
-    const row = [st.time.toFixed(4), (st.phase % 1).toFixed(4), st.mode, st.px.toFixed(4), D.com[1].toFixed(4), A.trunk.toFixed(2)];
+    const row = [st.time.toFixed(4), (st.phase % 1).toFixed(4), st.mode, Sim.profileId, st.px.toFixed(4), D.com[1].toFixed(4), A.trunk.toFixed(2)];
     for (const s of Sim.SIDES) for (const j of Sim.JOINTS) row.push(A[s][j].toFixed(2), D.M[s][j].toFixed(2));
     row.push(D.M.lumbar.toFixed(2));
     for (const s of Sim.SIDES) row.push(D.grf[s].F[0].toFixed(1), D.grf[s].F[1].toFixed(1), D.grf[s].cop[0].toFixed(4));
@@ -133,7 +145,7 @@
     st.rec.push(row.join(','));
   }
   function downloadCSV() {
-    const head = ['t', 'phase', 'mode', 'pelvis_x', 'com_y', 'trunk_deg'];
+    const head = ['t', 'phase', 'mode', 'model', 'pelvis_x', 'com_y', 'trunk_deg'];
     for (const s of Sim.SIDES) for (const j of Sim.JOINTS) head.push(`${s}_${j}_deg`, `${s}_${j}_moment_Nm`);
     head.push('lumbar_moment_Nm');
     for (const s of Sim.SIDES) head.push(`${s}_grf_x_N`, `${s}_grf_y_N`, `${s}_cop_x`);
@@ -150,7 +162,7 @@
     const blob = new Blob([csv], { type: 'text/csv' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `biosim_${st.mode}_${Date.now()}.csv`;
+    a.download = `robot_${Sim.profileId}_${st.mode}_${Date.now()}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
   }
@@ -162,7 +174,7 @@
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     const { A, D } = step(dt);
-    const view = { ...st, D, A, motionName: motion().name, speedMS: motion().locomotion ? st.speedMS : null };
+    const view = { ...st, D, A, motionName: `${Sim.PROFILE.name} · ${motion().name}`, speedMS: motion().locomotion ? st.speedMS : null };
 
     const b = UI.fit(bodyCv);
     Sim.renderBody(b.ctx, b.W, b.H, view);

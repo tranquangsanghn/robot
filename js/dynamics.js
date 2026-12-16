@@ -18,7 +18,15 @@
   // quán tính hiệu dụng (kg·m²) cho phần xa khớp
   const INERTIA = { hip: 1.1, knee: 0.25, ankle: 0.03, shoulder: 0.2, elbow: 0.06, lumbar: 4 };
   // mô-men cực đại dùng để chuẩn hóa kích hoạt (N·m)
-  Sim.MMAX = { hip: 130, knee: 130, ankle: 120, shoulder: 45, elbow: 35, lumbar: 140 };
+  const MMAX0 = { hip: 130, knee: 130, ankle: 120, shoulder: 45, elbow: 35, lumbar: 140 };
+  Sim.MMAX = { ...MMAX0 };
+  // co giãn theo hồ sơ: sức cơ theo strength, quán tính ~ M·H²
+  let inertiaScale = 1;
+  Sim.applyProfileDynamics = function () {
+    const pf = Sim.PROFILE;
+    for (const j in MMAX0) Sim.MMAX[j] = MMAX0[j] * pf.strength;
+    inertiaScale = (pf.M / 70) * Sim.S * Sim.S;
+  };
 
   function segmentCOMs(K) {
     const M = Sim.M, parts = {};
@@ -108,14 +116,14 @@
       Mflex[s] = {}; omega[s] = {};
       for (const j of Sim.JOINTS) {
         const al = alpha((A) => A[s][j]);
-        Mflex[s][j] = FLEX_SIGN[j] * -tau[j] + INERTIA[j] * al;
+        Mflex[s][j] = FLEX_SIGN[j] * -tau[j] + INERTIA[j] * inertiaScale * al;
         omega[s][j] = vel((A) => A[s][j]);
       }
     }
     // thắt lưng: phần thân trên (thân, đầu, hai tay) quanh tâm háng
     const upperList = [parts.trunk, parts.head];
     for (const s of Sim.SIDES) upperList.push(parts[s].upper, parts[s].fore, parts[s].hand);
-    Mflex.lumbar = FLEX_SIGN.lumbar * -extTorque(Kw.hip, upperList, null) + INERTIA.lumbar * alpha((A) => A.trunk);
+    Mflex.lumbar = FLEX_SIGN.lumbar * -extTorque(Kw.hip, upperList, null) + INERTIA.lumbar * inertiaScale * alpha((A) => A.trunk);
 
     return { M: Mflex, omega, grf, com, Kw };
   };
