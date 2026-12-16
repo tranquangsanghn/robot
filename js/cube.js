@@ -1,10 +1,11 @@
 /* =====================================================================
- * cube.js – Hộp lập phương 3D (CSS 3D) chứa màn hình Model / Tham số
+ * cube.js – Xoay / phóng to khung nhìn bằng chuột cho hai màn hình
  *
- * Mô hình là mặt phẳng dọc (2D), nên canvas được đặt làm "lát cắt" ở giữa
- * một khối lập phương trong suốt. Kéo chuột (hoặc vuốt) để xoay khối, cuộn
- * chuột để phóng to / thu nhỏ khung nhìn, nút ⟲ để về góc nhìn mặc định.
- * Chỉ đổi góc nhìn (CSS), không đụng trạng thái mô phỏng.
+ * - Tham số: canvas X-quang 2D là "lát cắt" mặt phẳng dọc ở giữa một khối
+ *   lập phương trong suốt (CSS 3D).
+ * - Model: cảnh WebGL (render-3d.js) – thao tác chuột điều khiển camera quỹ đạo.
+ * Kéo chuột (hoặc vuốt) để xoay, cuộn chuột để phóng to / thu nhỏ khung nhìn,
+ * nút ⟲ để về góc nhìn mặc định. Chỉ đổi góc nhìn, không đụng trạng thái mô phỏng.
  * ===================================================================== */
 (function () {
   const UI = window.Sim.UI;
@@ -12,16 +13,19 @@
   const FILL = 0.7;                    // cạnh khối = 70% cạnh ngắn của khung (khi xoay vẫn gọn trong khung)
   const DRAG_PX = 4;                   // kéo quá số px này thì không tính là bấm
 
-  // stage: phần tử chứa .cube; trả về { reset }
-  UI.cube = function (stage) {
+  // stage: phần tử chứa .cube-rot (khối CSS 3D), hoặc chứa cảnh WebGL thì truyền onView(v)
+  // để camera tự xoay theo v = { x: góc ngẩng, y: góc quay ngang (độ), zoom }; trả về { reset }
+  UI.cube = function (stage, onView) {
     const rot = stage.querySelector('.cube-rot');
     const v = { x: ROT0.x, y: ROT0.y, zoom: 1 };
     let drag = null, moved = false;
 
     function apply() {
+      if (onView) { v.x = Math.max(-85, Math.min(85, v.x)); onView(v); return; }
       rot.style.transform = `scale(${v.zoom}) rotateX(${v.x}deg) rotateY(${v.y}deg)`;
     }
     function resize() {
+      if (!rot) return;
       const s = Math.max(60, Math.floor(Math.min(stage.clientWidth, stage.clientHeight) * FILL));
       stage.style.setProperty('--s', s + 'px');
       stage.style.perspective = s * 3.2 + 'px';

@@ -1,6 +1,6 @@
 /* =====================================================================
- * render-objects.js – Vẽ Quả bóng, Con chó, Xe ô tô
- *  - Sim.drawObjectModel: hình trong hộp (màn hình Model)
+ * render-objects.js – Vẽ Quả bóng, Con chó, Xe ô tô ở màn hình Tham số
+ *  (màn hình Model dựng 3D trong render-3d.js)
  *  - Sim.renderXrayObject: X-quang / sơ đồ lực (màn hình Tham số)
  * Chỉ vẽ, không đổi trạng thái mô phỏng.
  * ===================================================================== */
@@ -31,33 +31,6 @@
   const label = (ctx, text, p, color, dx = 6, dy = -4) => { ctx.fillStyle = color; ctx.font = '11px system-ui'; ctx.fillText(text, p[0] + dx, p[1] + dy); };
 
   // ================================================================
-  // QUẢ BÓNG
-  // ================================================================
-  function ballGraphic(ctx, c, R, ang) {
-    const gr = ctx.createRadialGradient(c[0] - R * 0.35, c[1] - R * 0.35, R * 0.1, c[0], c[1], R);
-    gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, '#c9cfd6');
-    ctx.fillStyle = gr;
-    ctx.beginPath(); ctx.arc(c[0], c[1], R, 0, TAU); ctx.fill();
-    // mảng ngũ giác xoay theo góc quay (màn hình: y xuống nên đảo dấu)
-    ctx.save();
-    ctx.beginPath(); ctx.arc(c[0], c[1], R, 0, TAU); ctx.clip();
-    ctx.fillStyle = '#20252c';
-    const pent = (x, y, s, a0) => {
-      ctx.beginPath();
-      for (let i = 0; i < 5; i++) { const a = a0 + (i * TAU) / 5; ctx[i ? 'lineTo' : 'moveTo'](x + s * Math.cos(a), y + s * Math.sin(a)); }
-      ctx.closePath(); ctx.fill();
-    };
-    pent(c[0], c[1], R * 0.3, -ang);
-    for (let i = 0; i < 5; i++) {
-      const a = -ang + (i * TAU) / 5 + Math.PI / 5;
-      pent(c[0] + Math.cos(a) * R * 0.86, c[1] + Math.sin(a) * R * 0.86, R * 0.3, a + Math.PI);
-    }
-    ctx.restore();
-    ctx.strokeStyle = 'rgba(40,45,55,0.6)'; ctx.lineWidth = Math.max(1, R * 0.05);
-    ctx.beginPath(); ctx.arc(c[0], c[1], R, 0, TAU); ctx.stroke();
-  }
-
-  // ================================================================
   // XE Ô TÔ – hình dạng thân xe (x theo trục xe, y = độ cao so với mặt đường khi đứng yên)
   // ================================================================
   const CAR_Y0 = 0.53; // độ cao trọng tâm khi đứng yên
@@ -65,6 +38,7 @@
     [1.0, 0.62], [0.7, 0.3], [-1.15, 0.3], [-1.45, 0.62], [-1.75, 0.3]];
   const WIN = [[[-1.86, 1.02], [-1.52, 1.37], [-0.86, 1.39], [-0.86, 1.02]], [[-0.76, 1.02], [-0.76, 1.39], [-0.1, 1.41], [0.55, 1.02]]];
   const carPt = (o, x, yg) => Sim.carPoint(o, x, yg - CAR_Y0);
+  Sim.CAR_SHAPE = { Y0: CAR_Y0, PROF, WIN }; // dùng chung cho màn hình Model 3D (render-3d.js)
   function wheelGraphic(ctx, c, R, phi, xray, alpha = 1) {
     if (!xray) {
       ctx.fillStyle = '#16181c'; ctx.beginPath(); ctx.arc(c[0], c[1], R, 0, TAU); ctx.fill();
@@ -150,59 +124,6 @@
     capsule(ctx, ea, eb, 0.028 * k, 0.034 * k); ctx.fill();
     leg(near + 'H', 1.05); leg(near + 'F', 1.05);
   }
-
-  // ================================================================
-  // Màn hình Model
-  // ================================================================
-  Sim.drawObjectModel = function (ctx, st, map, k0) {
-    const o = st.obj;
-    if (st.model === 'ball') {
-      const c = map([o.x, o.y]);
-      ballGraphic(ctx, c, Sim.BALL.r * k0, o.ang);
-    } else if (st.model === 'car') {
-      const P = (x, yg) => map(carPt(o, x, yg));
-      // thân xe
-      polyPath(ctx, PROF.map(([x, y]) => P(x, y)));
-      const bg = ctx.createLinearGradient(0, P(0, 1.45)[1], 0, P(0, 0.3)[1]);
-      bg.addColorStop(0, '#e2554f'); bg.addColorStop(1, '#8e2622');
-      ctx.fillStyle = bg; ctx.fill();
-      ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1; ctx.stroke();
-      ctx.fillStyle = 'rgba(160,205,235,0.85)';
-      for (const w of WIN) { polyPath(ctx, w.map(([x, y]) => P(x, y))); ctx.fill(); }
-      // đường gân, tay nắm cửa, cản
-      ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 1.2;
-      ctx.beginPath(); const d0 = P(-0.81, 1.0), d1 = P(-0.81, 0.36); ctx.moveTo(d0[0], d0[1]); ctx.lineTo(d1[0], d1[1]);
-      const d2 = P(0.62, 0.98), d3 = P(0.6, 0.4); ctx.moveTo(d2[0], d2[1]); ctx.lineTo(d3[0], d3[1]); ctx.stroke();
-      ctx.fillStyle = '#2a2d33';
-      polyPath(ctx, [P(1.74, 0.34), P(1.76, 0.52), P(1.5, 0.52), P(1.5, 0.34)]); ctx.fill();
-      polyPath(ctx, [P(-2.06, 0.32), P(-2.07, 0.52), P(-1.8, 0.52), P(-1.8, 0.32)]); ctx.fill();
-      // đèn: pha trước, hậu (sáng khi phanh), đèn lùi
-      ctx.fillStyle = '#fff6c8'; polyPath(ctx, [P(1.72, 0.66), P(1.6, 0.8), P(1.45, 0.8), P(1.5, 0.66)]); ctx.fill();
-      const braking = o.brake > 0 && Math.abs(o.vx) > 0.05;
-      ctx.fillStyle = braking ? '#ff2a2a' : '#8a1d1d';
-      if (braking) { ctx.shadowColor = '#ff2a2a'; ctx.shadowBlur = 16; }
-      polyPath(ctx, [P(-2.06, 0.8), P(-2.0, 0.96), P(-1.9, 0.96), P(-1.93, 0.8)]); ctx.fill();
-      ctx.shadowBlur = 0;
-      if (o.u < 0) { ctx.fillStyle = '#ffffff'; ctx.shadowColor = '#fff'; ctx.shadowBlur = 12; polyPath(ctx, [P(-2.06, 0.62), P(-2.06, 0.72), P(-1.98, 0.72), P(-1.98, 0.62)]); ctx.fill(); ctx.shadowBlur = 0; }
-      // hốc bánh + bánh
-      for (const W of [o.wf, o.wr]) wheelGraphic(ctx, map(W.c), Sim.CAR.r * k0, W.phi, false);
-      // khói lốp khi trượt / quay khan
-      for (const W of [o.wf, o.wr]) if (W.slip && W.contact) {
-        const c = map([W.c[0], 0.05]);
-        ctx.fillStyle = 'rgba(220,220,220,0.25)';
-        for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(c[0] - Math.sign(o.vx || 1) * (8 + i * 9), c[1] - i * 5, 6 + i * 4, 0, TAU); ctx.fill(); }
-      }
-    } else if (st.model === 'dog' && o.P) {
-      drawDogFigure(ctx, o, (x, y) => map([x, y]), k0);
-      if (o.slip > 0.05 && o.supported) { // vệt trượt
-        ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 1.5;
-        for (const l of Sim.DOG_LEGS) if (o.P.legs[l].w > 0.3) {
-          const p = map(Sim.OBJ.dog.toWorld(o, o.P.legs[l].paw));
-          ctx.beginPath(); ctx.moveTo(p[0] - 14, p[1] + 2); ctx.lineTo(p[0] + 14, p[1] + 2); ctx.stroke();
-        }
-      }
-    }
-  };
 
   // ================================================================
   // Màn hình Tham số

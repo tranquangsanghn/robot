@@ -16,8 +16,9 @@ Phòng thí nghiệm trên web: mô phỏng cơ thể người (và một số v
   - Trẻ sơ sinh (6 tháng → dưới 12 tháng): Nằm, Khóc, Uống sữa, Nhìn, Khua tay, Khua chân, Đái, Ị đùn, Điều khiển tay. Em bé nằm ngửa trên thảm; có biểu cảm mặt (khóc, mút, nhăn khi rặn), bình sữa vơi dần, đồ chơi treo để mắt và đầu dõi theo, tã ướt / bẩn dần (cuối chu kỳ thay tã mới); X-quang hiện bàng quang / trực tràng, cơ bụng co mạnh khi khóc / rặn.
   - Các tuổi khác: Đi bộ, Chạy, Squat, Điều khiển tay.
 - **Simple / Detail**: một nút bấm chuyển qua lại. Mới mở trang ở chế độ Simple, chỉ có hai màn hình Model và Tham số (không chữ, không nhãn, không bảng số liệu). Bấm để sang **Detail**: hiện thời gian / pha / vận tốc, nhãn cơ – khớp, biểu đồ và bảng số liệu.
-- **Hai khối lập phương 3D**: màn hình Model và Tham số mỗi cái nằm trong một khối lập phương trong suốt (CSS 3D), hình 2D là lát cắt mặt phẳng dọc ở giữa khối. Kéo chuột (hoặc vuốt) để xoay xem mọi góc cạnh, cuộn chuột để phóng to / thu nhỏ khung nhìn, nút ⟲ để về góc nhìn mặc định. Nút **−** / **□** ở góc tiêu đề mỗi khối: thu nhỏ khối đó còn 15% diện tích (khối kia 85%) hoặc phóng to lên 85%; bấm ⧉ để chia đôi lại.
-- **Model (màn hình trái)**: người chuyển động trong một chiếc hộp; camera bám theo vật theo chiều ngang. Tự quay đầu khi chạm vách khi di chuyển; khi nằm camera tự phóng to.
+- **Xoay xem mọi góc**: ở cả hai màn hình, kéo chuột (hoặc vuốt) để xoay, cuộn chuột để phóng to / thu nhỏ khung nhìn, nút ⟲ để về góc nhìn mặc định. Nút **−** / **□** ở góc tiêu đề mỗi màn hình: thu nhỏ màn hình đó còn 15% diện tích (màn hình kia 85%) hoặc phóng to lên 85%; bấm ⧉ để chia đôi lại.
+- **Model (màn hình trái) – 3D thật (Three.js, WebGL)**: người, quả bóng, con chó, xe ô tô dựng bằng khối 3D (thân, đầu có mắt – mũi – tai – tóc, tay chân, giày; chó có thân, chân, đuôi, tai; xe có vỏ, kính, đèn, bánh quay) trong hộp phòng thí nghiệm có sàn theo bề mặt, vách kính, thước đo, mũi tên trọng lực và bóng đổ thật. Mô phỏng vẫn tính trong mặt phẳng dọc; khi dựng 3D mỗi điểm được đặt theo hướng nhìn của model cộng độ lệch ngang hai bên (háng, vai, chân chó, bánh xe – gần đúng theo nhân trắc), nên khi đổi hướng model quay người thật trong không gian. Camera bám theo vật, phóng to khi người nằm. Biểu cảm em bé (khóc, bú, nhắm mắt, nước mắt, đỏ mặt), bình sữa, đồ chơi treo, tã ướt / bẩn, thảm, dấu chân cũng có ở dạng 3D.
+- **Tham số (màn hình phải)** nằm trong một khối lập phương kính (CSS 3D), hình X-quang 2D là lát cắt mặt phẳng dọc ở giữa khối.
 - **Tham số (màn hình phải)**: "X-quang" mặt phẳng dọc: xương, khớp, cơ. Màu cơ = mức kích hoạt, vòng khớp = mô-men tải, mũi tên vàng = phản lực đất, dấu hồng = trọng tâm. Với bóng / xe: sơ đồ lực (trọng lực, phản lực, ma sát / lực kéo – phanh, cản không khí, vận tốc), lò xo hệ treo đổi màu theo tải.
 - **Bộ phận** (ô cạnh tiêu đề Tham số, hoặc bấm thẳng lên hình): mặc định *Toàn thân* như trước. Chọn một bộ phận thì camera phóng to vào đó, làm nổi xương / cơ / khớp liên quan và hiện thẻ số liệu riêng (xương, góc, vận tốc góc, mô-men, % tải, kích hoạt cơ, khối lượng – chiều dài đoạn, phản lực đất, μ cần / μ có…):
   - Người: Đầu – cổ, Thân – cột sống, Khung chậu – khớp háng, Đùi, Khớp gối, Cẳng chân (ống chân dưới), Cổ chân, Bàn chân, Vai, Cánh tay trên, Khuỷu tay, Cẳng tay, Bàn tay.
@@ -59,17 +60,19 @@ js/model.js          kích thước, chuyển động mẫu, động học thu�
 js/env.js            môi trường hộp: trọng lực, bề mặt, không khí, trạng thái lơ lửng / rơi
 js/dynamics.js       COM, phản lực đất, mô-men khớp, kích hoạt cơ
 js/objects.js        Quả bóng, Xe ô tô, Con chó: vật lý, bộ phận, số liệu, CSV
-js/render-body.js    màn hình trái "Model" (hộp trong không gian)
+js/vendor/three.min.js  Three.js r159 (MIT, bản UMD nạp bằng thẻ <script>, không cần mạng)
+js/render-3d.js      màn hình trái "Model" dựng 3D: hộp, người, bóng, chó, xe, camera quỹ đạo
+js/render-body.js    hình người 2D (bóng mờ ở màn hình Tham số) + lớp chữ thông số trên màn hình Model
 js/render-xray.js    màn hình phải "Tham số" (X-quang người, phóng to bộ phận)
-js/render-objects.js vẽ bóng / chó / xe ở cả hai màn hình
+js/render-objects.js X-quang / sơ đồ lực của bóng / chó / xe (màn hình Tham số)
 js/ui.js             biểu đồ, bảng, thanh trượt, thẻ bộ phận
-js/cube.js           khối lập phương 3D chứa hai màn hình: kéo xoay, cuộn phóng to, nút về góc nhìn mặc định
+js/cube.js           kéo xoay / cuộn phóng to cho hai màn hình (khối CSS 3D của Tham số, camera 3D của Model)
 js/main.js         vòng lặp mô phỏng, điều khiển, xuất CSV
 ```
 
 ## Hướng phát triển
 
-- 3D (Three.js) và mặt phẳng trán (dạng chân, xoay hông).
+- 3D: đã có màn hình Model dựng 3D bằng Three.js (chuyển động vẫn trong mặt phẳng dọc). Còn lại: mặt phẳng trán (dạng chân, xoay hông, nghiêng thân), X-quang 3D.
 - Mô hình cơ Hill (lực–chiều dài–vận tốc) thay vì chia mô-men.
 - Nhập dữ liệu motion capture (BVH/C3D) thay cho đường cong mẫu.
 - Xuất sang MJCF/URDF để huấn luyện trong MuJoCo / Isaac Sim.

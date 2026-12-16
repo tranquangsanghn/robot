@@ -182,7 +182,9 @@
     document.body.classList.toggle('simple', !st.detail);
   });
   // ---- hai khối lập phương 3D: xoay bằng chuột; thu nhỏ / phóng to (15% ⇄ 85% diện tích) ----
-  for (const s of document.querySelectorAll('.cube-stage')) UI.cube(s);
+  const scene3d = Sim.createScene3D($('bodyCanvas')); // null nếu trình duyệt không có WebGL
+  UI.cube(document.querySelector('#bodyPanel .stage'), scene3d ? scene3d.setOrbit : null);
+  UI.cube(document.querySelector('#xrayPanel .stage'));
   let big = null; // null: chia đôi · 'bodyPanel' / 'xrayPanel': khối đang phóng to
   function setLayout(b) {
     big = b;
@@ -383,7 +385,7 @@
   }
 
   // ---- vòng lặp ----
-  const bodyCv = $('bodyCanvas'), xrayCv = $('xrayCanvas'), partCard = $('partCard');
+  const bodyCv = $('bodyCanvas'), hudCv = $('bodyHud'), xrayCv = $('xrayCanvas'), partCard = $('partCard');
   let last = performance.now();
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
@@ -399,8 +401,9 @@
       view = { ...st, motionName: `${OBJ().name} · ${OBJ().actions[st.objAction].name}`, note: '', speedMS: null };
     }
 
-    const b = UI.fit(bodyCv);
-    Sim.renderBody(b.ctx, b.W, b.H, view);
+    if (scene3d) scene3d.render(view, bodyCv.clientWidth, bodyCv.clientHeight);
+    const b = UI.fit(hudCv);
+    Sim.renderBodyHUD(b.ctx, b.W, b.H, view, !scene3d);
     const x = UI.fit(xrayCv);
     st.anchors = isHuman() ? Sim.renderXray(x.ctx, x.W, x.H, view) : Sim.renderXrayObject(x.ctx, x.W, x.H, view);
 

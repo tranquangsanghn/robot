@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Robot</title>
-<meta name="claude:search" content="Mô phỏng sinh cơ học tương tác, chọn tuổi của model từ 6 tháng đến 80 tuổi: bên trái là người đi bộ, chạy, squat, hoặc em bé 6 tháng nằm khóc, bú bình, khua tay chân, tè, ị trong một chiếc hộp, bên phải là hình X-quang xương, khớp và cơ đang co theo thời gian thực. Có biểu đồ góc khớp, phản lực đất, mô-men khớp, mức kích hoạt cơ và xuất CSV. Giống một bộ mô phỏng huấn luyện robot hình người hay phần mềm phân tích dáng đi.">
-<link rel="stylesheet" href="css/style.css?v=5">
+<meta name="claude:search" content="Mô phỏng sinh cơ học tương tác, chọn tuổi của model từ 6 tháng đến 80 tuổi: bên trái là cảnh 3D người đi bộ, chạy, squat, hoặc em bé 6 tháng nằm khóc, bú bình, khua tay chân, tè, ị trong một chiếc hộp, bên phải là hình X-quang xương, khớp và cơ đang co theo thời gian thực. Có biểu đồ góc khớp, phản lực đất, mô-men khớp, mức kích hoạt cơ và xuất CSV. Giống một bộ mô phỏng huấn luyện robot hình người hay phần mềm phân tích dáng đi.">
+<link rel="stylesheet" href="css/style.css?v=6">
 </head>
 <body class="simple">
 <header>
@@ -37,15 +37,10 @@
         <label class="check" title="Mặt đất"><input type="checkbox" id="groundOn" checked> Mặt đất</label><select id="surfSel" title="Loại bề mặt"></select>
         <label class="check" title="Không khí (cản không khí); tắt = chân không"><input type="checkbox" id="airOn" checked> Không khí</label>
       </span><span class="win"><button data-win="min" title="Thu nhỏ (15% diện tích)">−</button><button data-win="max" title="Phóng to (85% diện tích)">□</button></span></div>
-    <div class="stage cube-stage" title="Kéo chuột để xoay khối, cuộn chuột để phóng to / thu nhỏ khung nhìn">
-    <div class="cube-view">
-      <div class="cube-rot">
-        <i class="face f-front"></i><i class="face f-back"></i><i class="face f-left"></i>
-        <i class="face f-right"></i><i class="face f-top"></i><i class="face f-bottom"></i>
-        <canvas id="bodyCanvas"></canvas>
-      </div>
-    </div>
-    <div class="cube-tools"><button class="cube-reset" title="Về góc nhìn mặc định">⟲</button></div>
+    <div class="stage cube-stage three-stage" title="Kéo chuột để xoay góc nhìn 3D, cuộn chuột để phóng to / thu nhỏ">
+      <canvas id="bodyCanvas"></canvas>
+      <canvas id="bodyHud"></canvas>
+      <div class="cube-tools"><button class="cube-reset" title="Về góc nhìn mặc định">⟲</button></div>
     </div>
   </section>
   <section class="panel xray" id="xrayPanel">
@@ -95,15 +90,17 @@
   <span id="footerModel"></span>
 </footer>
 
+<script src="js/vendor/three.min.js?v=159"></script>
 <script src="js/model.js?v=4"></script>
 <script src="js/env.js?v=4"></script>
 <script src="js/dynamics.js?v=4"></script>
 <script src="js/objects.js?v=4"></script>
-<script src="js/render-body.js?v=5"></script>
+<script src="js/render-body.js?v=6"></script>
 <script src="js/render-xray.js?v=4"></script>
-<script src="js/render-objects.js?v=4"></script>
+<script src="js/render-objects.js?v=6"></script>
 <script src="js/ui.js?v=5"></script>
-<script src="js/cube.js?v=5"></script>
-<script src="js/main.js?v=5"></script>
+<script src="js/cube.js?v=6"></script>
+<script src="js/render-3d.js?v=7"></script>
+<script src="js/main.js?v=6"></script>
 </body>
 </html>
