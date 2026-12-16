@@ -141,7 +141,13 @@
       if (m.central) head.push(`act_${m.id}`);
       else head.push(`act_R_${m.id}`, `act_L_${m.id}`);
     }
-    const blob = new Blob([head.join(',') + '\n' + st.rec.join('\n')], { type: 'text/csv' });
+    const csv = head.join(',') + '\n' + st.rec.join('\n');
+    // dự phòng khi trình duyệt chặn tải file (vd. khung nhúng): chép vào clipboard
+    if (navigator.clipboard) navigator.clipboard.writeText(csv).then(() => {
+      $('csvBtn').textContent = '✓ Đã tải / chép CSV';
+      setTimeout(() => ($('csvBtn').textContent = '⬇ CSV'), 2500);
+    }).catch(() => {});
+    const blob = new Blob([csv], { type: 'text/csv' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `biosim_${st.mode}_${Date.now()}.csv`;
