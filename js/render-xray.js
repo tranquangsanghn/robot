@@ -221,7 +221,7 @@
 
     // thứ tự vẽ: phía xa -> trục -> phía gần
     const labels = [];
-    const showLabel = st.labels;
+    const showLabel = st.detail && st.labels;
     for (const m of Sim.MUSCLES) if (!m.central) drawMuscle(m, far, st.act[far][m.id], 0.45);
     drawLimbBones(far, 0.5);
     for (const m of Sim.MUSCLES) if (m.central) {
@@ -302,6 +302,7 @@
     ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(c[0], groundY); ctx.stroke(); ctx.setLineDash([]);
     if (showLabel) { ctx.fillStyle = 'rgba(255,140,230,0.9)'; ctx.font = '11px system-ui'; ctx.fillText('Trọng tâm', c[0] + 12, c[1] - 6); }
 
+    if (!st.detail) return;
     ctx.fillStyle = 'rgba(120,200,255,0.55)'; ctx.font = '11px ui-monospace, monospace';
     ctx.fillText('XR · SAGITTAL · ' + (near === 'R' ? 'NHÌN TỪ BÊN PHẢI' : 'NHÌN TỪ BÊN TRÁI'), 12, 18);
   };

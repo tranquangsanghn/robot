@@ -58,6 +58,9 @@ main { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px 1
 #manualSliders input { width: 100%; }
 #manualSliders span { text-align: right; font-variant-numeric: tabular-nums; }
 
+/* chế độ Simple: chỉ hai màn hình Model / Tham số, ẩn thông số chi tiết */
+body.simple .detail-only { display: none; }
+
 footer { color: var(--muted); font-size: 12px; padding: 4px 18px 18px; }
 
 @media (max-width: 900px) {

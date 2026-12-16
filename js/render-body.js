@@ -187,7 +187,8 @@
       ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
     }
 
-    // thông tin
+    // thông tin (chỉ ở chế độ Detail)
+    if (!st.detail) return;
     ctx.fillStyle = 'rgba(220,235,250,0.85)'; ctx.font = '12px system-ui';
     ctx.fillText(`${st.motionName}  ·  t = ${st.time.toFixed(1)} s  ·  pha ${(st.phase % 1 * 100).toFixed(0)}%`, 12, 20);
     if (st.speedMS != null) ctx.fillText(`vận tốc ≈ ${st.speedMS.toFixed(2)} m/s`, 12, 38);

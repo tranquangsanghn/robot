@@ -6,7 +6,7 @@
   const $ = (id) => document.getElementById(id);
 
   const st = {
-    mode: 'walk', phase: 0, time: 0, speed: 1, paused: false, labels: true,
+    mode: 'walk', phase: 0, time: 0, speed: 1, paused: false, labels: true, detail: false,
     px: -1.5, s: 1, dir: 1, camX: -1.5,
     anchor: null, footprints: [], hist: [],
     act: { R: {}, L: {}, C: {} },
@@ -64,6 +64,14 @@
     st.paused = !st.paused;
     $('pauseBtn').textContent = st.paused ? '▶ Tiếp tục' : '⏸ Tạm dừng';
   });
+  // Simple / Detail: Simple chỉ hiện hai màn hình, Detail hiện đủ thông số, nhãn, biểu đồ
+  document.querySelectorAll('#viewSeg button').forEach((b) =>
+    b.addEventListener('click', () => {
+      document.querySelectorAll('#viewSeg button').forEach((x) => x.classList.toggle('active', x === b));
+      st.detail = b.dataset.view === 'detail';
+      document.body.classList.toggle('simple', !st.detail);
+    })
+  );
   $('labels').addEventListener('change', (e) => (st.labels = e.target.checked));
   $('recBtn').addEventListener('click', () => {
     st.recording = !st.recording;
@@ -188,17 +196,19 @@
     const x = UI.fit(xrayCv);
     Sim.renderXray(x.ctx, x.W, x.H, view);
 
-    UI.lineChart($('angleChart'), st.hist, [
-      { name: 'Háng', color: '#4fc3f7', get: (h) => h.hip },
-      { name: 'Gối', color: '#ff8a50', get: (h) => h.knee },
-      { name: 'Cổ chân', color: '#9ccc65', get: (h) => h.ankle },
-    ], [-40, 120], 4);
-    UI.lineChart($('grfChart'), st.hist, [
-      { name: 'Chân phải', color: '#ffd54f', get: (h) => h.gR },
-      { name: 'Chân trái', color: '#ba68c8', get: (h) => h.gL },
-    ], [0, 2], 4);
-    UI.updateJointTable(jointCells, A, D);
-    UI.updateMuscleBars(muscleBars, st.act);
+    if (st.detail) { // thẻ số liệu chỉ hiện (và chỉ cần vẽ) ở chế độ Detail
+      UI.lineChart($('angleChart'), st.hist, [
+        { name: 'Háng', color: '#4fc3f7', get: (h) => h.hip },
+        { name: 'Gối', color: '#ff8a50', get: (h) => h.knee },
+        { name: 'Cổ chân', color: '#9ccc65', get: (h) => h.ankle },
+      ], [-40, 120], 4);
+      UI.lineChart($('grfChart'), st.hist, [
+        { name: 'Chân phải', color: '#ffd54f', get: (h) => h.gR },
+        { name: 'Chân trái', color: '#ba68c8', get: (h) => h.gL },
+      ], [0, 2], 4);
+      UI.updateJointTable(jointCells, A, D);
+      UI.updateMuscleBars(muscleBars, st.act);
+    }
     $('bodyInfo').textContent = st.recording ? `đang ghi · ${st.rec.length} mẫu` : '';
     requestAnimationFrame(frame);
   }

@@ -7,7 +7,7 @@
 <meta name="claude:search" content="Mô phỏng sinh cơ học tương tác, chọn tuổi của model từ 6 tháng đến 80 tuổi: bên trái là người đi bộ, chạy hoặc squat trong một chiếc hộp, bên phải là hình X-quang xương, khớp và cơ đang co theo thời gian thực. Có biểu đồ góc khớp, phản lực đất, mô-men khớp, mức kích hoạt cơ và xuất CSV. Giống một bộ mô phỏng huấn luyện robot hình người hay phần mềm phân tích dáng đi.">
 <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body class="simple">
 <header>
   <div class="brand">
     <div>
@@ -24,7 +24,11 @@
     </div>
     <label class="slider">Tốc độ <input type="range" id="speed" min="0.1" max="2" step="0.05" value="1"><span id="speedVal">1.00×</span></label>
     <button id="pauseBtn">⏸ Tạm dừng</button>
-    <label class="check"><input type="checkbox" id="labels" checked> Nhãn</label>
+    <div class="seg" id="viewSeg" title="Simple: chỉ hai màn hình · Detail: hiện đủ thông số">
+      <button data-view="simple" class="active">Simple</button>
+      <button data-view="detail">Detail</button>
+    </div>
+    <label class="check detail-only"><input type="checkbox" id="labels" checked> Nhãn</label>
     <button id="recBtn">● Ghi dữ liệu</button>
     <button id="csvBtn" disabled>⬇ CSV</button>
   </div>
@@ -32,29 +36,29 @@
 
 <main>
   <section class="panel">
-    <div class="panel-title"><span>Mô phỏng chuyển động</span><span class="sub" id="bodyInfo"></span></div>
+    <div class="panel-title"><span>Model</span><span class="sub" id="bodyInfo"></span></div>
     <canvas id="bodyCanvas"></canvas>
   </section>
   <section class="panel xray">
-    <div class="panel-title"><span>X-quang: xương · khớp · cơ</span><span class="sub">màu cơ = mức kích hoạt · vòng khớp = mô-men tải · mũi tên vàng = phản lực đất</span></div>
+    <div class="panel-title"><span>Tham số</span><span class="sub detail-only">màu cơ = mức kích hoạt · vòng khớp = mô-men tải · mũi tên vàng = phản lực đất</span></div>
     <canvas id="xrayCanvas"></canvas>
   </section>
 </main>
 
 <section class="telemetry">
-  <div class="card">
+  <div class="card detail-only">
     <h3>Góc khớp (chân phải, độ)</h3>
     <canvas id="angleChart" height="150"></canvas>
   </div>
-  <div class="card">
+  <div class="card detail-only">
     <h3>Phản lực đất (× trọng lượng cơ thể)</h3>
     <canvas id="grfChart" height="150"></canvas>
   </div>
-  <div class="card">
+  <div class="card detail-only">
     <h3>Khớp: góc / mô-men cơ cần sinh ra</h3>
     <table id="jointTable"></table>
   </div>
-  <div class="card">
+  <div class="card detail-only">
     <h3>Kích hoạt cơ <small>(P = phải, T = trái)</small></h3>
     <div id="muscleBars"></div>
   </div>
@@ -64,7 +68,7 @@
   </div>
 </section>
 
-<footer>
+<footer class="detail-only">
   Model: <span id="footerModel"></span>; tỉ lệ đoạn thân theo Winter. Góc khớp lấy từ đường cong dáng đi tham chiếu;
   mô-men khớp tính bằng tĩnh học + quán tính gần đúng, phản lực đất hướng về trọng tâm. Đây là mô hình giáo dục, chưa phải dữ liệu lâm sàng.
 </footer>

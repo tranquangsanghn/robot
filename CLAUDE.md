@@ -21,8 +21,8 @@ index.html          giao diện
 css/style.css
 js/model.js         hồ sơ theo tuổi (6 tháng → 80 tuổi), kích thước đoạn, chuyển động mẫu, động học thuận, điểm bám cơ
 js/dynamics.js      COM, phản lực đất, mô-men khớp, kích hoạt cơ (sức cơ, quán tính theo hồ sơ)
-js/render-body.js   màn hình trái (người trong hộp)
-js/render-xray.js   màn hình phải (X-quang)
+js/render-body.js   màn hình trái "Model" (người trong hộp)
+js/render-xray.js   màn hình phải "Tham số" (X-quang)
 js/ui.js            biểu đồ, bảng, thanh trượt
 js/main.js          vòng lặp mô phỏng, chọn tuổi / chế độ, ghi dữ liệu, xuất CSV
 ```
@@ -51,7 +51,8 @@ Hướng phát triển (xem `README.md`): 3D (Three.js) và mặt phẳng trán,
 
 ## Nguyên tắc giao diện
 
-- Bố cục cố định: thanh điều khiển trên cùng (tuổi, chế độ Đi bộ / Chạy / Squat / Điều khiển tay, tốc độ, tạm dừng, nhãn, ghi dữ liệu, CSV) · hai màn hình canvas (trái: mô phỏng chuyển động, phải: X-quang) · hàng thẻ số liệu (góc khớp, phản lực đất, bảng khớp, kích hoạt cơ, thanh trượt điều khiển tay). Thêm tính năng thì thêm vào đúng chỗ, không đổi bố cục khi người dùng chưa yêu cầu.
+- Bố cục cố định: thanh điều khiển trên cùng (tuổi, chế độ Đi bộ / Chạy / Squat / Điều khiển tay, tốc độ, tạm dừng, Simple / Detail, nhãn, ghi dữ liệu, CSV) · hai màn hình canvas (trái: **Model**, phải: **Tham số** – X-quang) · hàng thẻ số liệu (góc khớp, phản lực đất, bảng khớp, kích hoạt cơ, thanh trượt điều khiển tay).
+- Chế độ hiển thị: mặc định **Simple** (chỉ hai màn hình, không chữ thông số trên canvas, không nhãn X-quang, ẩn thẻ số liệu và chú thích; riêng thanh trượt Điều khiển tay vẫn hiện). **Detail** hiện đủ. Phần tử chỉ dành cho Detail gắn class `detail-only`; chữ / nhãn vẽ trên canvas kiểm tra `st.detail`. Thêm tính năng thì thêm vào đúng chỗ, không đổi bố cục khi người dùng chưa yêu cầu.
 - Mã màu X-quang giữ thống nhất: màu cơ = mức kích hoạt · vòng khớp = mô-men tải · mũi tên vàng = phản lực đất · dấu hồng = trọng tâm.
 - Canvas theo `devicePixelRatio` (`UI.fit()`), vẽ lại mỗi khung trong `frame()`.
 
