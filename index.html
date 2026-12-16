@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BioSim – Mô phỏng xương, khớp và cơ</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span class="logo">◎</span>
+    <div>
+      <h1>BioSim</h1>
+      <p>Mô phỏng phối hợp xương – khớp – cơ (mặt phẳng dọc, động lực học ngược)</p>
+    </div>
+  </div>
+  <div class="controls">
+    <div class="seg" id="modeSeg">
+      <button data-mode="walk" class="active">Đi bộ</button>
+      <button data-mode="run">Chạy</button>
+      <button data-mode="squat">Squat</button>
+      <button data-mode="manual">Điều khiển tay</button>
+    </div>
+    <label class="slider">Tốc độ <input type="range" id="speed" min="0.1" max="2" step="0.05" value="1"><span id="speedVal">1.00×</span></label>
+    <button id="pauseBtn">⏸ Tạm dừng</button>
+    <label class="check"><input type="checkbox" id="labels" checked> Nhãn</label>
+    <button id="recBtn">● Ghi dữ liệu</button>
+    <button id="csvBtn" disabled>⬇ CSV</button>
+  </div>
+</header>
+
+<main>
+  <section class="panel">
+    <div class="panel-title"><span>Mô phỏng chuyển động</span><span class="sub" id="bodyInfo"></span></div>
+    <canvas id="bodyCanvas"></canvas>
+  </section>
+  <section class="panel xray">
+    <div class="panel-title"><span>X-quang: xương · khớp · cơ</span><span class="sub">màu cơ = mức kích hoạt · vòng khớp = mô-men tải · mũi tên vàng = phản lực đất</span></div>
+    <canvas id="xrayCanvas"></canvas>
+  </section>
+</main>
+
+<section class="telemetry">
+  <div class="card">
+    <h3>Góc khớp (chân phải, độ)</h3>
+    <canvas id="angleChart" height="150"></canvas>
+  </div>
+  <div class="card">
+    <h3>Phản lực đất (× trọng lượng cơ thể)</h3>
+    <canvas id="grfChart" height="150"></canvas>
+  </div>
+  <div class="card">
+    <h3>Khớp: góc / mô-men cơ cần sinh ra</h3>
+    <table id="jointTable"></table>
+  </div>
+  <div class="card">
+    <h3>Kích hoạt cơ <small>(P = phải, T = trái)</small></h3>
+    <div id="muscleBars"></div>
+  </div>
+  <div class="card manual" id="manualCard" hidden>
+    <h3>Điều khiển khớp thủ công</h3>
+    <div id="manualSliders"></div>
+  </div>
+</section>
+
+<footer>
+  Mô hình: người 1,75 m / 70 kg, tỉ lệ đoạn thân theo Winter. Góc khớp lấy từ đường cong dáng đi tham chiếu;
+  mô-men khớp tính bằng tĩnh học + quán tính gần đúng, phản lực đất hướng về trọng tâm. Đây là mô hình giáo dục, chưa phải dữ liệu lâm sàng.
+</footer>
+
+<script src="js/model.js"></script>
+<script src="js/dynamics.js"></script>
+<script src="js/render-body.js"></script>
+<script src="js/render-xray.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

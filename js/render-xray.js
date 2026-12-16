@@ -1,0 +1,305 @@
+/* =====================================================================
+ * render-xray.js – Màn hình phải: xương, khớp, cơ dưới dạng X-quang
+ * ===================================================================== */
+(function () {
+  const Sim = window.Sim;
+  const capsule = (...a) => Sim.capsule(...a);
+  let off = null; // canvas phụ cho bóng mô mềm
+
+  const SPINE_T = [-0.22, -0.1, 0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1.0];
+  const SPINE_OFF = [-0.03, -0.028, -0.045, -0.075, -0.085, -0.077, -0.062, -0.042, -0.05, -0.065];
+  function spineOff(t) {
+    for (let i = 0; i < SPINE_T.length - 1; i++) {
+      if (t <= SPINE_T[i + 1]) {
+        const u = (t - SPINE_T[i]) / (SPINE_T[i + 1] - SPINE_T[i]);
+        const s = u * u * (3 - 2 * u);
+        return SPINE_OFF[i] + (SPINE_OFF[i + 1] - SPINE_OFF[i]) * s;
+      }
+    }
+    return SPINE_OFF[SPINE_OFF.length - 1];
+  }
+
+  Sim.renderXray = function (ctx, W, H, st) {
+    const D = st.D, Kw = D.Kw;
+    const k = Math.min(H / 2.12, W / 1.25);
+    const groundY = H - 0.06 * k;
+    const camX = st.camX;
+    const cx = W / 2;
+    const toScr = (x, y) => [cx + (x - camX) * k, groundY - y * k];
+    const map = (p) => toScr(st.px + st.s * p[0], p[1]);
+    const near = st.s >= 0 ? 'R' : 'L', far = near === 'R' ? 'L' : 'R';
+    const SP = (seg, side, t, o) => map(Sim.segPoint(Kw, seg, side, t, o));
+
+    // nền
+    const bg = ctx.createRadialGradient(W / 2, H * 0.45, 10, W / 2, H * 0.45, Math.max(W, H) * 0.75);
+    bg.addColorStop(0, '#0b1d2e'); bg.addColorStop(1, '#010409');
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    // lưới mm
+    ctx.strokeStyle = 'rgba(90,160,220,0.06)'; ctx.lineWidth = 1;
+    const step = 0.1 * k;
+    const x0 = (cx - camX * k) % step;
+    for (let x = x0; x < W; x += step) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let y = groundY % step; y < H; y += step) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(120,200,255,0.35)';
+    ctx.beginPath(); ctx.moveTo(0, groundY); ctx.lineTo(W, groundY); ctx.stroke();
+
+    // mô mềm (bóng mờ thân người)
+    if (!off || off.width !== ctx.canvas.width || off.height !== ctx.canvas.height) {
+      off = document.createElement('canvas');
+      off.width = ctx.canvas.width; off.height = ctx.canvas.height;
+    }
+    const oc = off.getContext('2d');
+    oc.setTransform(ctx.getTransform());
+    oc.globalCompositeOperation = 'source-over';
+    oc.clearRect(0, 0, W, H);
+    Sim.drawFigure(oc, Kw, map, k, near);
+    oc.globalCompositeOperation = 'source-in';
+    oc.fillStyle = 'rgba(120,170,230,1)';
+    oc.fillRect(0, 0, W, H);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 0.11;
+    ctx.drawImage(off, 0, 0);
+    ctx.restore();
+
+    // ---- cơ ----
+    const drawMuscle = (m, side, act, dim) => {
+      const [pa, pb] = Sim.muscleEnds(Kw, m, side);
+      const a = map(pa), b = map(pb);
+      const len = Math.hypot(pa[0] - pb[0], pa[1] - pb[1]);
+      const L0 = st.restLen[m.id] || len;
+      const bulge = Math.max(0.6, Math.min(1.7, Math.pow(L0 / len, 1.6)));
+      const w = m.w * k * bulge * (0.85 + 0.3 * act);
+      const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+      const nx = -dy / l, ny = dx / l;
+      // gân hai đầu chiếm ~12%
+      const ta = [a[0] + dx * 0.12, a[1] + dy * 0.12], tb = [a[0] + dx * 0.88, a[1] + dy * 0.88];
+      const mx = (ta[0] + tb[0]) / 2, my = (ta[1] + tb[1]) / 2;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = `rgba(230,220,200,${0.35 * dim})`;
+      ctx.lineWidth = Math.max(1, 0.006 * k);
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(ta[0], ta[1]); ctx.moveTo(tb[0], tb[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      const hue = 8 + 42 * act, light = 30 + 32 * act, al = (0.22 + 0.6 * act) * dim;
+      ctx.fillStyle = `hsla(${hue},100%,${light}%,${al})`;
+      if (act > 0.25 && dim > 0.8) { ctx.shadowColor = `hsla(${hue},100%,55%,0.9)`; ctx.shadowBlur = 18 * act; }
+      ctx.beginPath();
+      ctx.moveTo(ta[0], ta[1]);
+      ctx.quadraticCurveTo(mx + nx * w, my + ny * w, tb[0], tb[1]);
+      ctx.quadraticCurveTo(mx - nx * w, my - ny * w, ta[0], ta[1]);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      // sợi cơ
+      ctx.strokeStyle = `hsla(${hue},100%,75%,${0.18 * dim})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (const f of [-0.5, 0, 0.5]) {
+        ctx.moveTo(ta[0], ta[1]);
+        ctx.quadraticCurveTo(mx + nx * w * f, my + ny * w * f, tb[0], tb[1]);
+      }
+      ctx.stroke();
+      return { mid: [mx, my], n: [nx, ny], w };
+    };
+
+    // ---- xương ----
+    const boneFill = (dim) => `rgba(150,195,235,${0.3 * dim})`;
+    const bone = (a, b, ra, rb, w, dim) => {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = boneFill(dim);
+      capsule(ctx, a, b, w * k, w * k); ctx.fill();
+      ctx.beginPath(); ctx.arc(a[0], a[1], ra * k, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(b[0], b[1], rb * k, 0, Math.PI * 2); ctx.fill();
+      // vỏ xương đặc
+      const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+      const nx = (-dy / l) * w * k, ny = (dx / l) * w * k;
+      ctx.strokeStyle = `rgba(215,240,255,${0.55 * dim})`;
+      ctx.lineWidth = Math.max(1, 0.004 * k);
+      ctx.beginPath();
+      ctx.moveTo(a[0] + nx + dx * 0.1, a[1] + ny + dy * 0.1); ctx.lineTo(a[0] + nx + dx * 0.9, a[1] + ny + dy * 0.9);
+      ctx.moveTo(a[0] - nx + dx * 0.1, a[1] - ny + dy * 0.1); ctx.lineTo(a[0] - nx + dx * 0.9, a[1] - ny + dy * 0.9);
+      ctx.stroke();
+    };
+    const blob = (p, rx, ry, rot, dim, alpha = 0.3) => {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = `rgba(150,195,235,${alpha * dim})`;
+      ctx.beginPath(); ctx.ellipse(p[0], p[1], rx * k, ry * k, rot, 0, Math.PI * 2); ctx.fill();
+    };
+    const polyFill = (pts, dim, alpha = 0.22) => {
+      ctx.globalCompositeOperation = 'lighter';
+      Sim.smoothPoly(ctx, pts);
+      ctx.fillStyle = `rgba(150,195,235,${alpha * dim})`; ctx.fill();
+      ctx.strokeStyle = `rgba(215,240,255,${0.45 * dim})`; ctx.lineWidth = Math.max(1, 0.004 * k); ctx.stroke();
+    };
+
+    const drawLimbBones = (side, dim) => {
+      const S = Kw[side];
+      const M = (p) => map(p);
+      // chân
+      bone(M(Kw.hip), SP('thigh', side, 0.97, -0.004), 0.025, 0.028, 0.013, dim);
+      blob(SP('thigh', side, 0.06, -0.03), 0.02, 0.022, 0, dim);
+      blob(SP('thigh', side, 0.955, 0.047), 0.016, 0.024, 0, dim, 0.4); // xương bánh chè
+      bone(SP('shank', side, 0.04, 0.0), SP('shank', side, 0.99, 0.0), 0.028, 0.018, 0.012, dim);
+      bone(SP('shank', side, 0.07, -0.024), SP('shank', side, 1.0, -0.017), 0.009, 0.01, 0.0055, dim);
+      blob(M(S.ankle), 0.02, 0.018, 0, dim, 0.35); // xương sên
+      bone(SP('foot', side, 0.04, 0.03), SP('foot', side, 0.3, 0.045), 0.026, 0.02, 0.02, dim); // xương gót
+      for (const o of [-0.004, 0.004]) bone(SP('foot', side, 0.35, 0.045 + o), SP('foot', side, 0.72, 0.014 + o), 0.01, 0.01, 0.006, dim);
+      bone(SP('foot', side, 0.74, 0.013), SP('foot', side, 0.97, 0.013), 0.007, 0.006, 0.004, dim);
+      // tay
+      bone(M(Kw.shoulder), M(S.elbow), 0.025, 0.02, 0.011, dim);
+      bone(SP('fore', side, 0.02, 0.009), SP('fore', side, 1.0, 0.009), 0.009, 0.012, 0.006, dim);
+      bone(SP('fore', side, -0.04, -0.012), SP('fore', side, 1.0, -0.006), 0.013, 0.008, 0.006, dim);
+      blob(SP('hand', side, 0.12, 0), 0.016, 0.016, 0, dim, 0.35);
+      for (const o of [-0.012, -0.004, 0.004, 0.012]) bone(SP('hand', side, 0.22, o * 0.6), SP('hand', side, 0.95 - Math.abs(o) * 8, o), 0.006, 0.005, 0.0035, dim);
+    };
+
+    const drawAxial = () => {
+      const s = near;
+      // khung chậu
+      polyFill([SP('trunk', s, 0.8, -0.075), SP('trunk', s, 0.77, 0.0), SP('trunk', s, 0.86, 0.07), SP('trunk', s, 0.95, 0.075),
+        SP('trunk', s, 1.04, 0.055), SP('trunk', s, 1.1, 0.0), SP('trunk', s, 1.09, -0.045), SP('trunk', s, 1.0, -0.065), SP('trunk', s, 0.9, -0.085)], 1, 0.2);
+      ctx.strokeStyle = 'rgba(215,240,255,0.5)';
+      ctx.beginPath(); const hc = map(Kw.hip); ctx.arc(hc[0], hc[1], 0.03 * k, 0, Math.PI * 2); ctx.stroke();
+      // xương cùng
+      polyFill([SP('trunk', s, 0.93, -0.055), SP('trunk', s, 0.94, -0.085), SP('trunk', s, 1.08, -0.08), SP('trunk', s, 1.06, -0.06)], 1, 0.3);
+      // cột sống
+      const nV = 24;
+      for (let i = 0; i < nV; i++) {
+        // 0..4 thắt lưng, 5..16 ngực, 17..23 cổ
+        const t = i < 5 ? 0.9 - i * 0.065 : i < 17 ? 0.6 - (i - 5) * 0.05 : -0.02 - (i - 17) * 0.03;
+        const size = i < 5 ? 0.046 : i < 17 ? 0.036 - (16 - i) * 0.0005 : 0.024;
+        const hgt = i < 5 ? 0.032 : i < 17 ? 0.026 : 0.018;
+        const c = SP('trunk', s, t, spineOff(t));
+        const c2 = SP('trunk', s, t + 0.01, spineOff(t + 0.01));
+        const ang = Math.atan2(c2[1] - c[1], c2[0] - c[0]);
+        ctx.save();
+        ctx.translate(c[0], c[1]); ctx.rotate(ang);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = 'rgba(160,205,240,0.38)';
+        ctx.beginPath();
+        ctx.roundRect(-hgt * k / 2, -size * k / 2, hgt * k * 0.85, size * k, 0.006 * k);
+        ctx.fill();
+        ctx.restore();
+        // gai sau đốt sống
+        const sp = SP('trunk', s, t + 0.012, spineOff(t) - size * 0.95);
+        ctx.strokeStyle = 'rgba(160,205,240,0.33)'; ctx.lineWidth = Math.max(1, 0.008 * k);
+        ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(sp[0], sp[1]); ctx.stroke();
+      }
+      // xương sườn
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineWidth = Math.max(1, 0.007 * k);
+      for (let i = 0; i < 10; i++) {
+        const t = 0.07 + i * 0.045;
+        const a = SP('trunk', s, t, spineOff(t) + 0.01);
+        const endT = t + 0.13 + i * 0.008;
+        const eo = 0.118 - Math.max(0, endT - 0.4) * 0.25;
+        const b = SP('trunk', s, endT, eo);
+        const c = SP('trunk', s, t - 0.03, 0.06);
+        ctx.strokeStyle = `rgba(160,205,240,${0.35 - i * 0.015})`;
+        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.quadraticCurveTo(c[0], c[1], b[0], b[1]); ctx.stroke();
+      }
+      bone(SP('trunk', s, 0.04, 0.118), SP('trunk', s, 0.42, 0.122), 0.01, 0.008, 0.007, 1); // xương ức
+      // xương bả vai + xương đòn
+      polyFill([SP('trunk', s, 0.0, -0.04), SP('trunk', s, 0.03, -0.095), SP('trunk', s, 0.33, -0.085), SP('trunk', s, 0.12, -0.045)], 1, 0.22);
+      bone(SP('trunk', s, -0.01, 0.0), SP('trunk', s, 0.0, 0.1), 0.008, 0.008, 0.006, 1);
+      // hộp sọ
+      const ha = Kw.headAngle;
+      const up = [Math.sin(ha), Math.cos(ha)], fw = [Math.cos(ha), -Math.sin(ha)];
+      const Hp = (f, u) => map([Kw.head[0] + fw[0] * f + up[0] * u, Kw.head[1] + fw[1] * f + up[1] * u]);
+      const hc2 = Hp(0, 0.01);
+      blob(hc2, 0.098, 0.105, 0, 1, 0.22);
+      ctx.strokeStyle = 'rgba(215,240,255,0.6)'; ctx.lineWidth = Math.max(1.5, 0.007 * k);
+      ctx.beginPath(); ctx.ellipse(hc2[0], hc2[1], 0.098 * k, 0.105 * k, 0, 0, Math.PI * 2); ctx.stroke();
+      polyFill([Hp(0.05, 0.0), Hp(0.1, -0.01), Hp(0.105, -0.06), Hp(0.09, -0.1), Hp(0.05, -0.12), Hp(0.0, -0.1), Hp(-0.02, -0.04)], 1, 0.25);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = 'rgba(1,6,12,0.7)';
+      const eye = Hp(0.062, 0.0);
+      ctx.beginPath(); ctx.arc(eye[0], eye[1], 0.02 * k, 0, Math.PI * 2); ctx.fill();
+    };
+
+    // thứ tự vẽ: phía xa -> trục -> phía gần
+    const labels = [];
+    const showLabel = st.labels;
+    for (const m of Sim.MUSCLES) if (!m.central) drawMuscle(m, far, st.act[far][m.id], 0.45);
+    drawLimbBones(far, 0.5);
+    for (const m of Sim.MUSCLES) if (m.central) {
+      const r = drawMuscle(m, near, st.act.C[m.id], 1);
+      labels.push({ m, r, side: m.a[2] > 0 ? 1 : -1 });
+    }
+    drawAxial();
+    for (const m of Sim.MUSCLES) if (!m.central) {
+      const r = drawMuscle(m, near, st.act[near][m.id], 1);
+      labels.push({ m, r, side: m.a[2] > 0 || m.id === 'tibant' ? 1 : -1 });
+    }
+    drawLimbBones(near, 1);
+
+    ctx.globalCompositeOperation = 'source-over';
+
+    // khớp: vòng màu theo mô-men tải
+    const jointPos = (side, j) => {
+      const S = Kw[side];
+      return j === 'hip' ? map(Kw.hip) : j === 'shoulder' ? map(Kw.shoulder) : map(S[j]);
+    };
+    for (const side of [far, near]) {
+      for (const j of Sim.JOINTS) {
+        const p = jointPos(side, j);
+        const load = Math.min(1, Math.abs(D.M[side][j]) / Sim.MMAX[j]);
+        const hue = 130 - 130 * load;
+        const dim = side === near ? 1 : 0.45;
+        ctx.strokeStyle = `hsla(${hue},100%,60%,${0.9 * dim})`;
+        ctx.lineWidth = 2;
+        ctx.shadowColor = `hsla(${hue},100%,60%,1)`; ctx.shadowBlur = side === near ? 8 + 14 * load : 0;
+        ctx.beginPath(); ctx.arc(p[0], p[1], (0.018 + 0.012 * load) * k, 0, Math.PI * 2); ctx.stroke();
+        ctx.shadowBlur = 0;
+        if (showLabel && side === near) {
+          const ang = st.A[side][j];
+          ctx.fillStyle = 'rgba(190,255,210,0.9)'; ctx.font = '11px system-ui';
+          ctx.fillText(`${Sim.JOINT_NAMES[j]} ${ang.toFixed(0)}°`, p[0] + 0.035 * k, p[1] - 0.012 * k);
+        }
+      }
+    }
+
+    // nhãn cơ
+    if (showLabel) {
+      ctx.font = '10.5px system-ui';
+      for (const { m, r, side } of labels) {
+        const act = m.central ? st.act.C[m.id] : st.act[near][m.id];
+        const dir = side * (st.s >= 0 ? 1 : -1);
+        const tx = r.mid[0] + dir * (r.w + 0.05 * k), ly = r.mid[1];
+        ctx.strokeStyle = 'rgba(255,170,120,0.35)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(r.mid[0], r.mid[1]); ctx.lineTo(tx, ly); ctx.stroke();
+        ctx.fillStyle = `hsla(${10 + 40 * act},100%,${62 + 20 * act}%,0.95)`;
+        ctx.textAlign = dir > 0 ? 'left' : 'right';
+        ctx.fillText(`${m.name} ${(act * 100).toFixed(0)}%`, tx + (dir > 0 ? 3 : -3), ly + 3);
+      }
+      ctx.textAlign = 'left';
+    }
+
+    // phản lực đất
+    for (const side of Sim.SIDES) {
+      const g = D.grf[side];
+      if (g.F[1] < 20) continue;
+      const sc = 0.00042;
+      const a = map(g.cop), b = map([g.cop[0] + g.F[0] * sc, g.cop[1] + g.F[1] * sc]);
+      ctx.strokeStyle = 'rgba(255,220,80,0.9)'; ctx.fillStyle = 'rgba(255,220,80,0.9)'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      ctx.beginPath();
+      ctx.moveTo(b[0], b[1]);
+      ctx.lineTo(b[0] - 10 * Math.cos(ang - 0.4), b[1] - 10 * Math.sin(ang - 0.4));
+      ctx.lineTo(b[0] - 10 * Math.cos(ang + 0.4), b[1] - 10 * Math.sin(ang + 0.4));
+      ctx.fill();
+      if (showLabel) { ctx.font = '11px system-ui'; ctx.fillText(`${(g.F[1]).toFixed(0)} N`, b[0] + 6, b[1]); }
+    }
+    // trọng tâm
+    const c = map(D.com);
+    ctx.strokeStyle = 'rgba(255,90,220,0.95)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(c[0], c[1], 7, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(c[0] - 11, c[1]); ctx.lineTo(c[0] + 11, c[1]); ctx.moveTo(c[0], c[1] - 11); ctx.lineTo(c[0], c[1] + 11); ctx.stroke();
+    ctx.setLineDash([4, 5]); ctx.strokeStyle = 'rgba(255,90,220,0.35)';
+    ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(c[0], groundY); ctx.stroke(); ctx.setLineDash([]);
+    if (showLabel) { ctx.fillStyle = 'rgba(255,140,230,0.9)'; ctx.font = '11px system-ui'; ctx.fillText('Trọng tâm', c[0] + 12, c[1] - 6); }
+
+    ctx.fillStyle = 'rgba(120,200,255,0.55)'; ctx.font = '11px ui-monospace, monospace';
+    ctx.fillText('XR · SAGITTAL · ' + (near === 'R' ? 'NHÌN TỪ BÊN PHẢI' : 'NHÌN TỪ BÊN TRÁI'), 12, 18);
+  };
+})();
