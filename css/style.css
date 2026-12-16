@@ -25,6 +25,8 @@ button.rec { background: #5a1d1d; border-color: #e05555; }
 .seg button:last-child { border-radius: 0 6px 6px 0; }
 .seg button.active { background: #17405a; border-color: var(--accent); color: #fff; }
 .slider, .check { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+select { background: #1d2633; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; cursor: pointer; }
+select:hover { border-color: var(--accent); }
 .slider span { width: 44px; color: var(--text); font-variant-numeric: tabular-nums; }
 
 main { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px 18px; }

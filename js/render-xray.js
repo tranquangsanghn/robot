@@ -21,7 +21,8 @@
 
   Sim.renderXray = function (ctx, W, H, st) {
     const D = st.D, Kw = D.Kw;
-    const kp = Math.min(H / 2.12, W / 1.25); // px/m cho vị trí
+    const zoom = 1 / Math.max(0.5, Math.min(1, Sim.S)); // phóng to khi người nhỏ (trẻ em)
+    const kp = Math.min(H / 2.12, W / 1.25) * zoom; // px/m cho vị trí
     const k = kp * Sim.S; // px/m cho kích thước xương, cơ (theo cỡ người)
     const groundY = H - 0.06 * kp;
     const camX = st.camX;

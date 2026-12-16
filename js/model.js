@@ -13,34 +13,90 @@
   Sim.G = 9.81;
   Sim.RAD = Math.PI / 180;
 
-  // ---- Hồ sơ cơ thể (model): trẻ em, người lớn, người già ----
-  // prop: tỉ lệ đoạn theo chiều cao (Winter cho người lớn; trẻ em đầu to, chân ngắn hơn)
-  // strength: hệ số mô-men cực đại so với người lớn; tempo: hệ số chu kỳ (lớn hơn = chậm hơn)
-  // amp/offset: biên độ và độ lệch góc khớp so với dáng tham chiếu; trunkAdd: khom lưng thêm (độ)
+  // ---- Hồ sơ cơ thể theo tuổi (6 tháng → 80 tuổi) ----
+  // Bảng [tuổi, giá trị], nội suy tuyến tính. Chiều cao/cân nặng: trung vị tăng trưởng (nam, xấp xỉ WHO/CDC),
+  // người lớn khớp với chuẩn 1,75 m. Các số liệu là ước lượng cho mục đích minh họa.
+  const lerpTable = (tab, x) => {
+    if (x <= tab[0][0]) return tab[0][1];
+    for (let i = 1; i < tab.length; i++) {
+      if (x <= tab[i][0]) { const [x0, y0] = tab[i - 1], [x1, y1] = tab[i]; return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0); }
+    }
+    return tab[tab.length - 1][1];
+  };
+  const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  const AGE = {
+    height: [[0.5, 0.68], [1, 0.76], [1.5, 0.82], [2, 0.87], [3, 0.96], [4, 1.03], [5, 1.1], [6, 1.16], [7, 1.22], [8, 1.28], [9, 1.335],
+      [10, 1.385], [11, 1.44], [12, 1.495], [13, 1.56], [14, 1.635], [15, 1.69], [16, 1.725], [17, 1.745], [18, 1.75], [50, 1.745],
+      [60, 1.73], [70, 1.7], [80, 1.67]],
+    mass: [[0.5, 7.9], [1, 10.3], [1.5, 11.5], [2, 12.7], [3, 14.3], [4, 16.3], [5, 18.4], [6, 20.7], [7, 23], [8, 25.6], [9, 28.6],
+      [10, 32], [11, 36], [12, 40.5], [13, 45.5], [14, 51], [15, 56], [16, 60.5], [17, 64], [18, 66.5], [20, 69], [30, 70], [45, 73],
+      [55, 73], [65, 71], [75, 67], [80, 65]],
+    // đầu so với người lớn (trẻ nhỏ đầu ~1/4 chiều cao, người lớn ~1/7,5)
+    head: [[0.5, 1.75], [1, 1.65], [2, 1.5], [4, 1.35], [6, 1.25], [8, 1.18], [10, 1.12], [12, 1.08], [15, 1.03], [18, 1]],
+    // chiều dài chân so với người lớn (theo tỉ lệ chiều cao)
+    leg: [[0.5, 0.78], [1, 0.8], [2, 0.84], [4, 0.9], [6, 0.93], [8, 0.95], [10, 0.97], [12, 0.985], [15, 1]],
+    // sức cơ tương đối (sau khi đã chuẩn hóa theo khối lượng × chiều cao): đỉnh ~25–35 tuổi, giảm dần sau 40
+    rel: [[0.5, 0.8], [5, 0.9], [10, 0.95], [18, 1], [35, 1], [40, 0.98], [50, 0.9], [60, 0.8], [70, 0.68], [75, 0.62], [80, 0.55]],
+    // hệ số chu kỳ bước (trẻ nhỏ bước nhanh, người già chậm)
+    tempo: [[0.5, 0.6], [1, 0.62], [2, 0.68], [3, 0.72], [5, 0.78], [7, 0.82], [10, 0.88], [14, 0.95], [18, 1], [60, 1], [65, 1.08],
+      [70, 1.15], [75, 1.25], [80, 1.35]],
+  };
+  // dáng đi trẻ mới biết đi: gập háng/gối, bàn chân phẳng, tay giữ cao, ít đánh tay
+  const TODDLER = { amp: { hip: 0.85, knee: 0.7, ankle: 0.4, shoulder: 0.3, elbow: 0.5, flight: 0.3 }, offset: { hip: 8, knee: 8, ankle: 3, elbow: 45 }, trunk: 3 };
+  // dáng người già (mức ~75 tuổi): bước ngắn, gối hơi khuỵu, đánh tay ít, lưng khom
+  const AGED = { amp: { hip: 0.72, knee: 0.78, ankle: 0.65, shoulder: 0.45, elbow: 0.8, flight: 0.4 }, offset: { hip: 5, knee: 7, ankle: 2, elbow: 10 }, trunk: 11 };
   const PROP_ADULT = { thigh: 0.245, shank: 0.246, footL: 0.152, ankleH: 0.039, upper: 0.186, fore: 0.146, hand: 0.108, trunk: 0.288, neck: 0.05, head: 0.13 };
-  Sim.PROFILES = {
-    child: {
-      name: 'Trẻ em', desc: 'trẻ 8 tuổi', H: 1.28, M: 26, strength: 0.3, tempo: 0.8, headScale: 1.18,
-      prop: { ...PROP_ADULT, thigh: 0.232, shank: 0.236, trunk: 0.292, head: 0.155, footL: 0.15 },
-      amp: { hip: 1, knee: 1.05, ankle: 1, shoulder: 1.15, elbow: 1, flight: 1.1 }, offset: {}, trunkAdd: -1,
-    },
-    adult: {
-      name: 'Người lớn', desc: 'người lớn 30 tuổi', H: 1.75, M: 70, strength: 1, tempo: 1, headScale: 1,
-      prop: PROP_ADULT, amp: {}, offset: {}, trunkAdd: 0,
-    },
-    elderly: {
-      name: 'Người già', desc: 'người 75 tuổi', H: 1.66, M: 64, strength: 0.6, tempo: 1.3, headScale: 1,
-      prop: { ...PROP_ADULT, trunk: 0.282 },
-      // bước ngắn, gối hơi khuỵu, đánh tay ít, lưng khom
-      amp: { hip: 0.72, knee: 0.78, ankle: 0.65, shoulder: 0.45, elbow: 0.8, flight: 0.4 },
-      offset: { hip: 5, knee: 7, ankle: 2, elbow: 10 }, trunkAdd: 11,
-    },
+
+  Sim.AGE_MIN = 0.5; Sim.AGE_MAX = 80; Sim.AGE_STEP = 0.5;
+  Sim.ageLabel = function (age) {
+    const y = Math.floor(age), m = Math.round((age - y) * 12);
+    if (y === 0) return `${m} tháng`;
+    return m ? `${y} tuổi ${m} tháng` : `${y} tuổi`;
+  };
+  Sim.ageGroup = function (age) {
+    return age < 1 ? 'Trẻ sơ sinh' : age < 3 ? 'Trẻ mới biết đi' : age < 12 ? 'Trẻ em' : age < 18 ? 'Thiếu niên' : age < 60 ? 'Người lớn' : 'Người cao tuổi';
   };
 
-  Sim.setProfile = function (id) {
-    const pf = Sim.PROFILES[id] || Sim.PROFILES.adult;
+  // Tạo hồ sơ cho một độ tuổi
+  // prop: tỉ lệ đoạn theo chiều cao; strength: hệ số mô-men cực đại so với người lớn 30 tuổi
+  // tempo: hệ số chu kỳ (lớn hơn = chậm hơn); gait/other: biên độ & độ lệch góc khớp (di chuyển / squat)
+  Sim.makeProfile = function (age) {
+    const H = lerpTable(AGE.height, age), M = lerpTable(AGE.mass, age);
+    const hr = lerpTable(AGE.head, age), lf = lerpTable(AGE.leg, age);
+    const prop = { ...PROP_ADULT };
+    prop.head = PROP_ADULT.head * hr;
+    prop.thigh = PROP_ADULT.thigh * lf; prop.shank = PROP_ADULT.shank * lf;
+    const af = 1 - (1 - lf) * 0.6; // tay ngắn tương đối nhưng ít hơn chân
+    prop.upper *= af; prop.fore *= af; prop.hand *= af;
+    // thân lấp phần còn lại để tổng chiều cao ≈ H
+    prop.trunk = 1 - prop.ankleH - prop.neck - prop.head - prop.thigh - prop.shank;
+    const mhRef = 70 * 1.75 * lerpTable(AGE.rel, 30);
+    const strength = (M * H * lerpTable(AGE.rel, age)) / mhRef;
+
+    const t = clamp((3.5 - age) / 2.5, 0, 1); // mức "trẻ mới biết đi"
+    const e = clamp((age - 55) / 20, 0, 1.25); // mức lão hóa (1 ≈ 75 tuổi)
+    const mix = (useT) => {
+      const amp = {}, offset = {};
+      for (const j of [...Sim.JOINTS, 'flight']) {
+        const tt = useT ? t : 0;
+        amp[j] = Math.max(0.2, 1 - tt * (1 - (TODDLER.amp[j] ?? 1)) - e * (1 - (AGED.amp[j] ?? 1)));
+        offset[j] = tt * (TODDLER.offset[j] ?? 0) + e * (AGED.offset[j] ?? 0);
+      }
+      return { amp, offset, trunkAdd: (useT ? t * TODDLER.trunk : 0) + e * AGED.trunk };
+    };
+    const notes = {};
+    if (age < 1) notes.walk = notes.run = 'thực tế trẻ dưới 12 tháng chưa tự đi được';
+    else if (age < 2) notes.run = 'thực tế trẻ dưới 2 tuổi chưa chạy được';
+    return {
+      age, name: Sim.ageLabel(age), group: Sim.ageGroup(age), H, M, strength,
+      tempo: lerpTable(AGE.tempo, age), headScale: hr, prop, gait: mix(true), other: mix(false), notes,
+    };
+  };
+
+  Sim.setAge = function (age) {
+    const pf = Sim.makeProfile(age);
     Sim.PROFILE = pf;
-    Sim.profileId = id;
+    Sim.profileId = 'age_' + age;
     const H = (Sim.H = pf.H);
     Sim.M = pf.M;
     Sim.S = H / 1.75; // hệ số kích thước so với người lớn chuẩn (dùng cho điểm bám cơ, độ dày khi vẽ)
@@ -236,14 +292,15 @@
     const pf = Sim.PROFILE;
     if (!pf || motion.manualInput) return A;
     const ref = motionRef(motion);
+    const g = motion.locomotion ? pf.gait : pf.other;
     for (const s of Sim.SIDES) for (const j of Sim.JOINTS) {
-      const a = pf.amp[j] ?? 1, o = pf.offset[j] ?? 0;
+      const a = g.amp[j], o = g.offset[j];
       const v = ref[s][j] + (A[s][j] - ref[s][j]) * a + o;
       const [lo, hi] = Sim.LIMITS[j];
       A[s][j] = Math.max(lo, Math.min(hi, v));
     }
-    A.trunk += pf.trunkAdd;
-    A.flight = (A.flight || 0) * (pf.amp.flight ?? 1) * Sim.S;
+    A.trunk += g.trunkAdd;
+    A.flight = (A.flight || 0) * g.amp.flight * Sim.S;
     return A;
   };
   Sim.period = (motion) => motion.period * (motion.manualInput ? 1 : Sim.PROFILE.tempo);
@@ -300,5 +357,5 @@
     return [Sim.segPoint(K, m.a[0], side, m.a[1], m.a[2]), Sim.segPoint(K, m.b[0], side, m.b[1], m.b[2])];
   };
 
-  Sim.setProfile('adult');
+  Sim.setAge(30);
 })();

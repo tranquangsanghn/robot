@@ -191,5 +191,6 @@
     ctx.fillStyle = 'rgba(220,235,250,0.85)'; ctx.font = '12px system-ui';
     ctx.fillText(`${st.motionName}  ·  t = ${st.time.toFixed(1)} s  ·  pha ${(st.phase % 1 * 100).toFixed(0)}%`, 12, 20);
     if (st.speedMS != null) ctx.fillText(`vận tốc ≈ ${st.speedMS.toFixed(2)} m/s`, 12, 38);
+    if (st.note) { ctx.fillStyle = 'rgba(255,200,120,0.9)'; ctx.fillText(`* ${st.note}`, 12, st.speedMS != null ? 56 : 38); }
   };
 })();

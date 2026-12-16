@@ -16,8 +16,8 @@
   for (const m of Sim.MUSCLES) { st.act.R[m.id] = 0; st.act.L[m.id] = 0; st.act.C[m.id] = 0; }
 
   // áp dụng hồ sơ cơ thể: kích thước, sức cơ, chiều dài nghỉ của cơ, chuỗi Fourier chậu
-  function applyProfile(id) {
-    Sim.setProfile(id);
+  function applyAge(age) {
+    Sim.setAge(age);
     Sim.applyProfileDynamics();
     st.restLen = {}; // chiều dài nghỉ của cơ (tư thế đứng thẳng)
     const z = { hip: 0, knee: 0, ankle: 0, shoulder: 0, elbow: 0 };
@@ -29,16 +29,23 @@
     for (const k of ['walk', 'run', 'squat']) Sim.prepareMotion(Sim.MOTIONS[k]);
     st.anchor = null; st.hist = []; st.footprints = [];
     const pf = Sim.PROFILE;
-    $('footerModel').textContent = `${pf.name} (${pf.desc}): ${pf.H.toFixed(2).replace('.', ',')} m / ${pf.M} kg, sức cơ ${Math.round(pf.strength * 100)}% người lớn`;
+    $('footerModel').textContent = `${pf.name} (${pf.group.toLowerCase()}): ${pf.H.toFixed(2).replace('.', ',')} m / ${pf.M.toFixed(1).replace('.', ',')} kg, sức cơ ${Math.round(pf.strength * 100)}% người lớn 30 tuổi`;
   }
-  applyProfile('adult');
-  document.querySelectorAll('#modelSeg button').forEach((b) =>
-    b.addEventListener('click', () => {
-      document.querySelectorAll('#modelSeg button').forEach((x) => x.classList.remove('active'));
-      b.classList.add('active');
-      applyProfile(b.dataset.model);
-    })
-  );
+  // ô chọn tuổi: 6 tháng → 80 tuổi, mỗi mức cách 6 tháng, nhóm theo giai đoạn
+  {
+    const sel = $('ageSel');
+    let group = null, og = null;
+    for (let a = Sim.AGE_MIN; a <= Sim.AGE_MAX + 1e-9; a += Sim.AGE_STEP) {
+      const g = Sim.ageGroup(a);
+      if (g !== group) { group = g; og = document.createElement('optgroup'); og.label = g; sel.append(og); }
+      const o = document.createElement('option');
+      o.value = a; o.textContent = Sim.ageLabel(a);
+      og.append(o);
+    }
+    sel.value = 30;
+    sel.addEventListener('change', () => applyAge(+sel.value));
+  }
+  applyAge(30);
 
   // ---- điều khiển ----
   const motion = () => Sim.MOTIONS[st.mode];
@@ -174,7 +181,7 @@
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     const { A, D } = step(dt);
-    const view = { ...st, D, A, motionName: `${Sim.PROFILE.name} · ${motion().name}`, speedMS: motion().locomotion ? st.speedMS : null };
+    const view = { ...st, D, A, motionName: `${Sim.PROFILE.name} · ${motion().name}`, note: Sim.PROFILE.notes[st.mode] || '', speedMS: motion().locomotion ? st.speedMS : null };
 
     const b = UI.fit(bodyCv);
     Sim.renderBody(b.ctx, b.W, b.H, view);
