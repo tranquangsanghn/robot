@@ -19,35 +19,68 @@
     return SPINE_OFF[SPINE_OFF.length - 1];
   }
 
+  // ---- Khung nhìn X-quang có phóng to vào bộ phận đang chọn ----
+  // kp0: px/m ở chế độ toàn cảnh, gy0: toạ độ màn hình của mặt sàn, camX: tâm camera (m)
+  // st.xcam = { x, y (m, thế giới), z (hệ số phóng), w (0..1 mức chuyển sang chế độ phóng to) }
+  Sim.xrayFrame = function (W, H, st, kp0, gy0, camX) {
+    const xc = st.xcam, w = xc.w, cx = W / 2;
+    const Fsx = cx + (xc.x - camX) * kp0, Fsy = gy0 - xc.y * kp0;
+    const Fx = cx + (Fsx - cx) * w, Fy = H / 2 + (Fsy - H / 2) * w;
+    const z = 1 + (xc.z - 1) * w, kp = kp0 * z;
+    const ox = W / 2 + (cx - camX * kp0 - Fx) * z, gy = H / 2 + (gy0 - Fy) * z;
+    return { kp, z, ox, gy, toScr: (x, y) => [ox + x * kp, gy - y * kp] };
+  };
+  // nền, lưới 10 cm (thưa hơn khi thu nhỏ), mặt sàn theo môi trường
+  Sim.xrayBackground = function (ctx, W, H, F) {
+    const bg = ctx.createRadialGradient(W / 2, H * 0.45, 10, W / 2, H * 0.45, Math.max(W, H) * 0.75);
+    bg.addColorStop(0, '#0b1d2e'); bg.addColorStop(1, '#010409');
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    let step = 0.1 * F.kp;
+    if (step < 7) step *= 5;
+    ctx.strokeStyle = 'rgba(90,160,220,0.06)'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = ((F.ox % step) + step) % step; x < W; x += step) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+    for (let y = ((F.gy % step) + step) % step; y < H; y += step) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
+    ctx.stroke();
+    if (F.gy > H + 2) return;
+    if (Sim.ENV.ground) {
+      ctx.fillStyle = 'rgba(120,200,255,0.05)'; ctx.fillRect(0, F.gy, W, H - F.gy);
+      ctx.strokeStyle = 'rgba(120,200,255,0.4)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(0, F.gy); ctx.lineTo(W, F.gy); ctx.stroke();
+    } else { // không có mặt đất: chỉ còn vạch mốc y = 0
+      ctx.strokeStyle = 'rgba(120,200,255,0.25)'; ctx.setLineDash([6, 8]); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(0, F.gy); ctx.lineTo(W, F.gy); ctx.stroke(); ctx.setLineDash([]);
+    }
+  };
+  // làm tối vùng ngoài bộ phận đang chọn
+  Sim.xrayHighlight = function (ctx, W, H, st) {
+    const w = st.xcam.w;
+    if (w < 0.01) return;
+    const r0 = Math.min(W, H) * 0.22, r1 = Math.max(W, H) * 0.7;
+    const g = ctx.createRadialGradient(W / 2, H / 2, r0, W / 2, H / 2, r1);
+    g.addColorStop(0, 'rgba(1,4,9,0)'); g.addColorStop(1, `rgba(1,4,9,${0.75 * w})`);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  };
+
   Sim.renderXray = function (ctx, W, H, st) {
     const D = st.D, Kw = D.Kw;
     const zoom = 1 / Math.max(0.5, Math.min(1, Sim.S)); // phóng to khi người nhỏ (trẻ em)
     const kpStand = Math.min(H / 2.12, W / 1.25) * zoom; // px/m cho vị trí
     const kpLie = Math.min(H / (1.1 * Sim.H), W / (1.6 * Sim.H)); // nằm: người dài theo phương ngang
     const lb = st.lieBlend;
-    const kp = kpStand + (kpLie - kpStand) * lb;
+    const kp0 = kpStand + (kpLie - kpStand) * lb;
+    const groundY0 = H - 0.06 * kp0 + (H * 0.78 - (H - 0.06 * kp0)) * lb + st.camY * kp0; // camY: theo khi lơ lửng / rơi
+    const F = Sim.xrayFrame(W, H, st, kp0, groundY0, st.camX);
+    const kp = F.kp, groundY = F.gy, toScr = F.toScr;
     const k = kp * Sim.S; // px/m cho kích thước xương, cơ (theo cỡ người)
-    const groundY = H - 0.06 * kp + (H * 0.78 - (H - 0.06 * kp)) * lb;
-    const camX = st.camX;
-    const cx = W / 2;
-    const toScr = (x, y) => [cx + (x - camX) * kp, groundY - y * kp];
     const map = (p) => toScr(st.px + st.s * p[0], p[1]);
     const near = st.s >= 0 ? 'R' : 'L', far = near === 'R' ? 'L' : 'R';
     const SP = (seg, side, t, o) => map(Sim.segPoint(Kw, seg, side, t, o));
+    const part = Sim.PARTS[st.part] || Sim.PARTS.whole;
 
-    // nền
-    const bg = ctx.createRadialGradient(W / 2, H * 0.45, 10, W / 2, H * 0.45, Math.max(W, H) * 0.75);
-    bg.addColorStop(0, '#0b1d2e'); bg.addColorStop(1, '#010409');
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-    // lưới mm
-    ctx.strokeStyle = 'rgba(90,160,220,0.06)'; ctx.lineWidth = 1;
-    const step = 0.1 * kp;
-    const x0 = (cx - camX * kp) % step;
-    for (let x = x0; x < W; x += step) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
-    for (let y = groundY % step; y < H; y += step) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
-    ctx.strokeStyle = 'rgba(120,200,255,0.35)';
-    ctx.beginPath(); ctx.moveTo(0, groundY); ctx.lineTo(W, groundY); ctx.stroke();
+    Sim.xrayBackground(ctx, W, H, F);
 
     // mô mềm (bóng mờ thân người)
     if (!off || off.width !== ctx.canvas.width || off.height !== ctx.canvas.height) {
@@ -245,18 +278,31 @@
 
     // thứ tự vẽ: phía xa -> trục -> phía gần
     const labels = [];
-    const showLabel = st.detail && st.labels;
+    const showLabel = st.detail && st.labels && st.part === 'whole';
+    const partMuscle = (id) => part.muscles && part.muscles.includes(id);
+    const partJoint = (j) => part.joints && part.joints.includes(j);
+    // làm nổi đoạn xương của bộ phận đang chọn (phía gần)
+    if (part.segs && part.segs.length) {
+      ctx.globalCompositeOperation = 'lighter';
+      for (const sg of part.segs) {
+        ctx.fillStyle = 'rgba(90,220,255,0.16)'; ctx.shadowColor = 'rgba(90,220,255,0.9)'; ctx.shadowBlur = 20;
+        if (sg === 'head') { const c = map(Kw.head); ctx.beginPath(); ctx.arc(c[0], c[1], 0.15 * k * (Sim.PROFILE.headScale || 1), 0, Math.PI * 2); ctx.fill(); }
+        else { const [a, b] = Sim.segEnds(Kw, sg, near); capsule(ctx, map(a), map(b), 0.06 * k, 0.05 * k); ctx.fill(); }
+        ctx.shadowBlur = 0;
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
     for (const m of Sim.MUSCLES) if (!m.central) drawMuscle(m, far, st.act[far][m.id], 0.45);
     drawLimbBones(far, 0.5);
     for (const m of Sim.MUSCLES) if (m.central) {
       const r = drawMuscle(m, near, st.act.C[m.id], 1);
-      labels.push({ m, r, side: m.a[2] > 0 ? 1 : -1 });
+      if (showLabel || partMuscle(m.id)) labels.push({ m, r, side: m.a[2] > 0 ? 1 : -1 });
     }
     drawAxial();
     drawOrgans();
     for (const m of Sim.MUSCLES) if (!m.central) {
       const r = drawMuscle(m, near, st.act[near][m.id], 1);
-      labels.push({ m, r, side: m.a[2] > 0 || m.id === 'tibant' ? 1 : -1 });
+      if (showLabel || partMuscle(m.id)) labels.push({ m, r, side: m.a[2] > 0 || m.id === 'tibant' ? 1 : -1 });
     }
     drawLimbBones(near, 1);
 
@@ -278,7 +324,7 @@
         ctx.shadowColor = `hsla(${hue},100%,60%,1)`; ctx.shadowBlur = side === near ? 8 + 14 * load : 0;
         ctx.beginPath(); ctx.arc(p[0], p[1], (0.018 + 0.012 * load) * k, 0, Math.PI * 2); ctx.stroke();
         ctx.shadowBlur = 0;
-        if (showLabel && side === near) {
+        if ((showLabel || partJoint(j)) && side === near) {
           const ang = st.A[side][j];
           ctx.fillStyle = 'rgba(190,255,210,0.9)'; ctx.font = '11px system-ui';
           ctx.fillText(`${Sim.JOINT_NAMES[j]} ${ang.toFixed(0)}°`, p[0] + 0.035 * k, p[1] - 0.012 * k);
@@ -287,7 +333,7 @@
     }
 
     // nhãn cơ
-    if (showLabel) {
+    if (labels.length) {
       ctx.font = '10.5px system-ui';
       for (const { m, r, side } of labels) {
         const act = m.central ? st.act.C[m.id] : st.act[near][m.id];
@@ -305,7 +351,7 @@
     // phản lực đất
     for (const side of ['R', 'L', 'back']) {
       const g = D.grf[side];
-      if (g.F[1] < 0.05 * Sim.M * Sim.G) continue;
+      if (g.F[1] < 0.05 * Sim.M * Sim.G0) continue;
       const sc = 0.00042 * (70 / Sim.M) * Sim.S; // độ dài mũi tên theo trọng lượng cơ thể
       const a = map(g.cop), b = map([g.cop[0] + g.F[0] * sc, g.cop[1] + g.F[1] * sc]);
       ctx.strokeStyle = 'rgba(255,220,80,0.9)'; ctx.fillStyle = 'rgba(255,220,80,0.9)'; ctx.lineWidth = 2.5;
@@ -316,7 +362,7 @@
       ctx.lineTo(b[0] - 10 * Math.cos(ang - 0.4), b[1] - 10 * Math.sin(ang - 0.4));
       ctx.lineTo(b[0] - 10 * Math.cos(ang + 0.4), b[1] - 10 * Math.sin(ang + 0.4));
       ctx.fill();
-      if (showLabel) { ctx.font = '11px system-ui'; ctx.fillText(`${(g.F[1]).toFixed(0)} N`, b[0] + 6, b[1]); }
+      if (showLabel || part.grf) { ctx.font = '11px system-ui'; ctx.fillText(`${(g.F[1]).toFixed(0)} N`, b[0] + 6, b[1]); }
     }
     // trọng tâm
     const c = map(D.com);
@@ -327,8 +373,24 @@
     ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(c[0], groundY); ctx.stroke(); ctx.setLineDash([]);
     if (showLabel) { ctx.fillStyle = 'rgba(255,140,230,0.9)'; ctx.font = '11px system-ui'; ctx.fillText('Trọng tâm', c[0] + 12, c[1] - 6); }
 
-    if (!st.detail) return;
-    ctx.fillStyle = 'rgba(120,200,255,0.55)'; ctx.font = '11px ui-monospace, monospace';
-    ctx.fillText('XR · SAGITTAL · ' + (near === 'R' ? 'NHÌN TỪ BÊN PHẢI' : 'NHÌN TỪ BÊN TRÁI'), 12, 18);
+    // cổ: vòng khớp khi xem Đầu – cổ
+    if (partJoint('neck')) {
+      const p = map(Kw.neck), load = Math.min(1, Math.abs(D.M.neck || 0) / Sim.MMAX.neck), hue = 130 - 130 * load;
+      ctx.strokeStyle = `hsla(${hue},100%,60%,0.9)`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(p[0], p[1], (0.018 + 0.012 * load) * k, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(190,255,210,0.9)'; ctx.font = '11px system-ui';
+      ctx.fillText(`Cổ ${(st.A.neck || 0).toFixed(0)}°`, p[0] + 0.035 * k, p[1] - 0.012 * k);
+    }
+    Sim.xrayHighlight(ctx, W, H, st);
+
+    // điểm bấm chọn bộ phận (toạ độ màn hình)
+    const anchors = [];
+    for (const id in Sim.PARTS) if (Sim.PARTS[id].focus) anchors.push({ id, p: map(Sim.PARTS[id].focus(Kw, near)) });
+
+    if (st.detail) {
+      ctx.fillStyle = 'rgba(120,200,255,0.55)'; ctx.font = '11px ui-monospace, monospace';
+      ctx.fillText('XR · SAGITTAL · ' + (near === 'R' ? 'NHÌN TỪ BÊN PHẢI' : 'NHÌN TỪ BÊN TRÁI'), 12, 18);
+    }
+    return anchors;
   };
 })();

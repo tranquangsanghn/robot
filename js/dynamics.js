@@ -11,14 +11,15 @@
 
   // Tỉ lệ khối lượng đoạn và vị trí khối tâm (từ đầu gần)
   const MASS = { hand: 0.006, fore: 0.016, upper: 0.028, foot: 0.0145, shank: 0.0465, thigh: 0.1, head: 0.081, trunk: 0.497 };
+  Sim.SEG_MASS = MASS; // tỉ lệ khối lượng đoạn (Winter), dùng cho thẻ bộ phận
   const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 
   // dấu chuyển từ mô-men trục z (ngược chiều kim đồng hồ, khung local) sang chiều "gập"
-  const FLEX_SIGN = { hip: 1, knee: -1, ankle: 1, shoulder: 1, elbow: 1, lumbar: -1 };
+  const FLEX_SIGN = { hip: 1, knee: -1, ankle: 1, shoulder: 1, elbow: 1, lumbar: -1, neck: -1 };
   // quán tính hiệu dụng (kg·m²) cho phần xa khớp
-  const INERTIA = { hip: 1.1, knee: 0.25, ankle: 0.03, shoulder: 0.2, elbow: 0.06, lumbar: 4 };
+  const INERTIA = { hip: 1.1, knee: 0.25, ankle: 0.03, shoulder: 0.2, elbow: 0.06, lumbar: 4, neck: 0.03 };
   // mô-men cực đại dùng để chuẩn hóa kích hoạt (N·m)
-  const MMAX0 = { hip: 130, knee: 130, ankle: 120, shoulder: 45, elbow: 35, lumbar: 140 };
+  const MMAX0 = { hip: 130, knee: 130, ankle: 120, shoulder: 45, elbow: 35, lumbar: 140, neck: 30 };
   Sim.MMAX = { ...MMAX0 };
   // co giãn theo hồ sơ: sức cơ theo strength, quán tính ~ M·H²
   let inertiaScale = 1;
@@ -47,8 +48,10 @@
   }
 
   // Mô-men ngoại lực (trục z) quanh khớp J từ trọng lực các đoạn xa + GRF
+  // gNow: trọng trường hiệu dụng (0 khi lơ lửng / rơi tự do: mọi phần cơ thể cùng rơi nên không có tải trọng lực)
+  let gNow = Sim.G;
   function extTorque(J, list, grf) {
-    const g = Sim.G;
+    const g = gNow;
     let t = 0;
     for (const q of list) t += (q.p[0] - J[0]) * (-q.m * g);
     if (grf) t += (grf.cop[0] - J[0]) * grf.F[1] - (grf.cop[1] - J[1]) * grf.F[0];
@@ -59,8 +62,9 @@
    * E0, Em, Ep: trạng thái tại pha hiện tại, trước, sau (cách nhau dt giây)
    * Trả về mô-men khớp (chiều gập dương), GRF, COM, chiều cao chân.
    */
-  Sim.dynamics = function (E0, Em, Ep, dt, yddIn, shareIn, FtotIn) {
-    const M = Sim.M, g = Sim.G, r = Sim.RAD;
+  Sim.dynamics = function (E0, Em, Ep, dt, yddIn, shareIn, FtotIn, free) {
+    gNow = free ? 0 : Sim.G;
+    const M = Sim.M, g = gNow, r = Sim.RAD;
     const py = E0.py;
     const K = E0.K;
     // tất cả tính trong khung có gốc tại sàn (y = 0): dịch theo py
@@ -78,6 +82,7 @@
     // gia tốc góc khớp (rad/s²) để thêm thành phần quán tính
     const alpha = (get) => (dt > 0 ? ((get(Ep.A) - 2 * get(E0.A) + get(Em.A)) * r) / (dt * dt) : 0);
     const vel = (get) => (dt > 0 ? ((get(Ep.A) - get(Em.A)) * r) / (2 * dt) : 0);
+    if (free) return freeDynamics(E0, Kw, parts, com, alpha, vel);
     if (lying) return lyingDynamics(E0, Kw, parts, com, alpha, vel);
 
     // gia tốc đứng của khung chậu -> tổng lực đứng
@@ -102,7 +107,7 @@
       const c = contact[s];
       const Fy = wsum > 1e-4 ? (Ftot * c.w) / wsum : 0;
       const dx = com[0] - c.cop[0], dy = Math.max(0.2, com[1] - c.cop[1]);
-      grf[s] = { cop: c.cop, F: [(Fy * dx) / dy, Fy], h: c.h, load: Fy / (M * g) };
+      grf[s] = { cop: c.cop, F: [(Fy * dx) / dy, Fy], h: c.h, load: Fy / (M * Sim.G0) };
     }
     grf.back = { cop: [com[0], 0], F: [0, 0], h: 0, load: 0 }; // đứng: lưng không chạm sàn
 
@@ -127,6 +132,7 @@
     const upperList = [parts.trunk, parts.head];
     for (const s of Sim.SIDES) upperList.push(parts[s].upper, parts[s].fore, parts[s].hand);
     Mflex.lumbar = FLEX_SIGN.lumbar * -extTorque(Kw.hip, upperList, null) + INERTIA.lumbar * inertiaScale * alpha((A) => A.trunk);
+    Mflex.neck = FLEX_SIGN.neck * -extTorque(Kw.neck, [parts.head], null) + INERTIA.neck * inertiaScale * alpha((A) => A.neck || 0);
 
     return { M: Mflex, omega, grf, com, Kw, drive: E0.A.drive };
   };
@@ -146,7 +152,7 @@
       for (const q of list) wt += q.m * g;
       const tg = extTorque(J, list, null);
       const Fy = Math.abs(lever) > 0.01 ? w * Math.max(0, Math.min(1.5 * wt, -tg / lever)) : 0;
-      return { cop: [low[0], 0], F: [0, Fy], h, load: Fy / (M * g) };
+      return { cop: [low[0], 0], F: [0, Fy], h, load: Fy / (M * Sim.G0) };
     };
     const grf = {}, hand = {};
     let Fsum = 0;
@@ -157,7 +163,7 @@
       Fsum += grf[s].F[1] + hand[s].F[1];
     }
     const Fb = Math.max(0, M * g - Fsum);
-    grf.back = { cop: [com[0], 0], F: [0, Fb], h: 0, load: Fb / (M * g) };
+    grf.back = { cop: [com[0], 0], F: [0, Fb], h: 0, load: Fb / (M * Sim.G0) };
 
     const Mflex = {}, omega = {};
     for (const s of Sim.SIDES) {
@@ -177,7 +183,25 @@
       }
     }
     Mflex.lumbar = INERTIA.lumbar * inertiaScale * alpha((A) => A.trunk);
+    Mflex.neck = INERTIA.neck * inertiaScale * alpha((A) => A.neck || 0); // đầu tựa sàn
     return { M: Mflex, omega, grf, com, Kw, drive: E0.A.drive };
+  }
+
+  // Lơ lửng (không trọng lực) hoặc rơi tự do: không phản lực, không tải trọng lực, chỉ còn mô-men quán tính
+  function freeDynamics(E0, Kw, parts, com, alpha, vel) {
+    const zero = (x) => ({ cop: [x, 0], F: [0, 0], h: 1, load: 0 });
+    const grf = { R: zero(com[0]), L: zero(com[0]), back: zero(com[0]) };
+    const Mflex = {}, omega = {};
+    for (const s of Sim.SIDES) {
+      Mflex[s] = {}; omega[s] = {};
+      for (const j of Sim.JOINTS) {
+        Mflex[s][j] = INERTIA[j] * inertiaScale * alpha((A) => A[s][j]);
+        omega[s][j] = vel((A) => A[s][j]);
+      }
+    }
+    Mflex.lumbar = INERTIA.lumbar * inertiaScale * alpha((A) => A.trunk);
+    Mflex.neck = INERTIA.neck * inertiaScale * alpha((A) => A.neck || 0);
+    return { M: Mflex, omega, grf, com, Kw, drive: E0.A.drive, free: true };
   }
 
   function shiftPose(K, py) {
@@ -191,6 +215,26 @@
     return out;
   }
   Sim.shiftPose = shiftPose;
+
+  // Xoay tư thế quanh điểm c một góc rot (rad, ngược chiều kim đồng hồ) rồi nâng thêm dy (khi lơ lửng)
+  Sim.transformPose = function (K, c, rot, dy) {
+    const cs = Math.cos(rot), sn = Math.sin(rot);
+    const tf = (p) => { const x = p[0] - c[0], y = p[1] - c[1]; return [c[0] + cs * x - sn * y, c[1] + sn * x + cs * y + dy]; };
+    const out = { hip: tf(K.hip), shoulder: tf(K.shoulder), neck: tf(K.neck), head: tf(K.head), headAngle: K.headAngle - rot, lie: K.lie };
+    if (K.toy) out.toy = K.toy;
+    for (const s of Sim.SIDES) {
+      out[s] = {};
+      for (const k in K[s]) out[s][k] = tf(K[s][k]);
+    }
+    return out;
+  };
+  // Khung bao đứng của tư thế (toạ độ thế giới)
+  Sim.poseBoundsY = function (K) {
+    let lo = Math.min(K.head[1], K.hip[1]), hi = Math.max(K.head[1], K.hip[1]);
+    for (const s of Sim.SIDES) for (const k in K[s]) { const y = K[s][k][1]; if (y < lo) lo = y; if (y > hi) hi = y; }
+    const r = 0.11 * Sim.S * (Sim.PROFILE.headScale || 1); // bán kính đầu
+    return [Math.min(lo, K.head[1] - r), Math.max(hi, K.head[1] + r)];
+  };
 
   // Kích hoạt mục tiêu (0..1) của một cơ ở một bên
   // drive: kích hoạt chủ động không sinh mô-men khớp (vd. cơ bụng khi rặn / khóc)

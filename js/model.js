@@ -535,6 +535,40 @@
     { id: 'abdom', name: 'Thẳng bụng', central: true, a: ['trunk', 0.97, 0.085], b: ['trunk', 0.35, 0.11], roles: { lumbar: 1 }, w: 0.03 },
   ];
 
+  // ---- Bộ phận để quan sát chi tiết ở màn hình Tham số ----
+  // focus: điểm phóng to (toạ độ local), zoom: hệ số phóng to, segs: đoạn được làm nổi,
+  // joints: khớp hiển thị, muscles: cơ liên quan, mass: đoạn tính khối lượng, grf: có phản lực đất
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  Sim.PARTS = {
+    whole: { name: 'Toàn thân' },
+    head: { name: 'Đầu – cổ', bones: 'Hộp sọ, xương hàm dưới, 7 đốt sống cổ (C1–C7)', zoom: 3, segs: ['head'], joints: ['neck'], muscles: [], mass: ['head'],
+      focus: (K) => mid(K.head, K.neck) },
+    trunk: { name: 'Thân – cột sống', bones: '12 đốt sống ngực, 5 đốt thắt lưng, 12 đôi xương sườn, xương ức', zoom: 1.7, segs: ['trunk'], joints: ['lumbar'],
+      muscles: ['erector', 'abdom'], mass: ['trunk'], focus: (K) => mid(K.hip, K.shoulder) },
+    pelvis: { name: 'Khung chậu – khớp háng', bones: 'Xương chậu, xương cùng, chỏm xương đùi (khớp chỏm cầu)', zoom: 2.8, segs: [], joints: ['hip'],
+      muscles: ['iliopsoas', 'glute', 'rectfem', 'hamstr'], mass: [], focus: (K) => K.hip },
+    thigh: { name: 'Đùi', bones: 'Xương đùi – xương dài và khỏe nhất cơ thể', zoom: 2.2, segs: ['thigh'], joints: ['hip', 'knee'],
+      muscles: ['iliopsoas', 'glute', 'rectfem', 'vastus', 'hamstr'], mass: ['thigh'], focus: (K, s) => mid(K.hip, K[s].knee) },
+    knee: { name: 'Khớp gối', bones: 'Lồi cầu xương đùi, mâm chày, xương bánh chè (khớp bản lề)', zoom: 3.4, segs: [], joints: ['knee'],
+      muscles: ['rectfem', 'vastus', 'hamstr', 'gastroc'], mass: [], focus: (K, s) => K[s].knee },
+    shank: { name: 'Cẳng chân (ống chân dưới)', bones: 'Xương chày (chịu lực), xương mác', zoom: 2.2, segs: ['shank'], joints: ['knee', 'ankle'],
+      muscles: ['gastroc', 'soleus', 'tibant'], mass: ['shank'], focus: (K, s) => mid(K[s].knee, K[s].ankle) },
+    ankle: { name: 'Cổ chân', bones: 'Xương sên, mắt cá trong (chày), mắt cá ngoài (mác)', zoom: 3.6, segs: [], joints: ['ankle'],
+      muscles: ['gastroc', 'soleus', 'tibant'], mass: [], focus: (K, s) => K[s].ankle },
+    foot: { name: 'Bàn chân', bones: 'Xương gót, 7 xương cổ chân, 5 xương bàn, 14 đốt ngón', zoom: 3.2, segs: ['foot'], joints: ['ankle'],
+      muscles: ['soleus', 'gastroc', 'tibant'], mass: ['foot'], grf: true, focus: (K, s) => mid(K[s].heel, K[s].toe) },
+    shoulder: { name: 'Vai', bones: 'Xương bả vai, xương đòn, chỏm xương cánh tay', zoom: 3, segs: [], joints: ['shoulder'],
+      muscles: ['deltA', 'deltP', 'biceps', 'triceps'], mass: [], focus: (K) => K.shoulder },
+    upper: { name: 'Cánh tay trên', bones: 'Xương cánh tay', zoom: 2.6, segs: ['upper'], joints: ['shoulder', 'elbow'],
+      muscles: ['deltA', 'deltP', 'biceps', 'triceps'], mass: ['upper'], focus: (K, s) => mid(K.shoulder, K[s].elbow) },
+    elbow: { name: 'Khuỷu tay', bones: 'Đầu dưới xương cánh tay, đầu trên xương quay và xương trụ', zoom: 3.6, segs: [], joints: ['elbow'],
+      muscles: ['biceps', 'triceps'], mass: [], focus: (K, s) => K[s].elbow },
+    fore: { name: 'Cẳng tay', bones: 'Xương quay, xương trụ', zoom: 2.8, segs: ['fore'], joints: ['elbow'], muscles: ['biceps', 'triceps'],
+      mass: ['fore'], focus: (K, s) => mid(K[s].elbow, K[s].wrist) },
+    hand: { name: 'Bàn tay', bones: '8 xương cổ tay, 5 xương bàn tay, 14 đốt ngón', zoom: 4, segs: ['hand'], joints: [], muscles: [],
+      mass: ['hand'], focus: (K, s) => mid(K[s].wrist, K[s].hand) },
+  };
+
   Sim.muscleEnds = function (K, m, side) {
     return [Sim.segPoint(K, m.a[0], side, m.a[1], m.a[2]), Sim.segPoint(K, m.b[0], side, m.b[1], m.b[2])];
   };

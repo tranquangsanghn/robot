@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Robot</title>
 <meta name="claude:search" content="Mô phỏng sinh cơ học tương tác, chọn tuổi của model từ 6 tháng đến 80 tuổi: bên trái là người đi bộ, chạy, squat, hoặc em bé 6 tháng nằm khóc, bú bình, khua tay chân, tè, ị trong một chiếc hộp, bên phải là hình X-quang xương, khớp và cơ đang co theo thời gian thực. Có biểu đồ góc khớp, phản lực đất, mô-men khớp, mức kích hoạt cơ và xuất CSV. Giống một bộ mô phỏng huấn luyện robot hình người hay phần mềm phân tích dáng đi.">
-<link rel="stylesheet" href="css/style.css?v=3">
+<link rel="stylesheet" href="css/style.css?v=4">
 </head>
 <body class="simple">
 <header>
@@ -15,8 +15,11 @@
     </div>
   </div>
   <div class="controls">
-    <label class="slider" title="Chọn tuổi của model cơ thể">Tuổi <select id="ageSel"></select></label>
-    <label class="slider" title="Danh mục hành động theo độ tuổi">Hành động <select id="modeSel"></select></label>
+    <label class="slider" title="Chọn model xuất hiện trong hộp">Model <select id="modelSel">
+      <option value="human">Người</option><option value="ball">Quả bóng</option><option value="dog">Con chó</option><option value="car">Xe ô tô</option>
+    </select></label>
+    <label class="slider" id="ageWrap" title="Chọn tuổi của model cơ thể">Tuổi <select id="ageSel"></select></label>
+    <label class="slider" title="Danh mục hành động theo model / độ tuổi">Hành động <select id="modeSel"></select></label>
     <label class="slider">Tốc độ <input type="range" id="speed" min="0.1" max="2" step="0.05" value="1"><span id="speedVal">1.00×</span></label>
     <button id="pauseBtn">⏸ Tạm dừng</button>
     <button id="viewBtn" class="view" title="Bấm để chuyển Simple ⇄ Detail (Simple: chỉ hai màn hình · Detail: hiện đủ thông số)">Simple</button>
@@ -28,29 +31,41 @@
 
 <main>
   <section class="panel">
-    <div class="panel-title"><span>Model</span><span class="sub" id="bodyInfo"></span></div>
+    <div class="panel-title"><span>Model <span class="sub" id="bodyInfo"></span></span>
+      <span class="env" title="Môi trường trong hộp: hộp là phòng thí nghiệm độc lập ngoài không gian, đưa từng tác động vào / bỏ ra">
+        <label class="check" title="Trọng lực"><input type="checkbox" id="gravOn" checked> Trọng lực</label><select id="planetSel" title="Trọng trường của hành tinh"></select>
+        <label class="check" title="Mặt đất"><input type="checkbox" id="groundOn" checked> Mặt đất</label><select id="surfSel" title="Loại bề mặt"></select>
+        <label class="check" title="Không khí (cản không khí); tắt = chân không"><input type="checkbox" id="airOn" checked> Không khí</label>
+      </span></div>
     <canvas id="bodyCanvas"></canvas>
   </section>
   <section class="panel xray">
-    <div class="panel-title"><span>Tham số</span><span class="sub detail-only">màu cơ = mức kích hoạt · vòng khớp = mô-men tải · mũi tên vàng = phản lực đất</span></div>
-    <canvas id="xrayCanvas"></canvas>
+    <div class="panel-title"><span>Tham số <label class="part" title="Chọn bộ phận để phóng to và xem số liệu chi tiết (hoặc bấm lên hình)">Bộ phận <select id="partSel"></select></label></span><span class="sub detail-only">màu cơ = mức kích hoạt · vòng khớp = mô-men tải · mũi tên vàng = phản lực đất · dấu hồng = trọng tâm</span></div>
+    <div class="stage">
+      <canvas id="xrayCanvas"></canvas>
+      <div id="partCard" class="part-card" hidden></div>
+    </div>
   </section>
 </main>
 
 <section class="telemetry">
-  <div class="card detail-only">
+  <div class="card detail-only human-only">
     <h3>Góc khớp (chân phải, độ)</h3>
     <canvas id="angleChart" height="150"></canvas>
   </div>
-  <div class="card detail-only">
-    <h3>Phản lực đất (× trọng lượng cơ thể)</h3>
+  <div class="card detail-only human-only">
+    <h3>Phản lực đất (× trọng lượng cơ thể trên Trái Đất)</h3>
     <canvas id="grfChart" height="150"></canvas>
   </div>
-  <div class="card detail-only">
+  <div class="card detail-only human-only">
     <h3>Khớp: góc / mô-men cơ cần sinh ra</h3>
     <table id="jointTable"></table>
   </div>
-  <div class="card detail-only">
+  <div class="card detail-only obj-only">
+    <h3 id="objChartTitle">Biểu đồ</h3>
+    <canvas id="objChart" height="150"></canvas>
+  </div>
+  <div class="card detail-only human-only">
     <h3>Kích hoạt cơ <small>(P = phải, T = trái)</small></h3>
     <div id="muscleBars"></div>
   </div>
@@ -61,15 +76,17 @@
 </section>
 
 <footer class="detail-only">
-  Model: <span id="footerModel"></span>; tỉ lệ đoạn thân theo Winter. Góc khớp lấy từ đường cong dáng đi tham chiếu;
-  mô-men khớp tính bằng tĩnh học + quán tính gần đúng, phản lực đất hướng về trọng tâm. Đây là mô hình giáo dục, chưa phải dữ liệu lâm sàng.
+  <span id="footerModel"></span>
 </footer>
 
-<script src="js/model.js?v=3"></script>
-<script src="js/dynamics.js?v=3"></script>
-<script src="js/render-body.js?v=3"></script>
-<script src="js/render-xray.js?v=3"></script>
-<script src="js/ui.js?v=3"></script>
-<script src="js/main.js?v=3"></script>
+<script src="js/model.js?v=4"></script>
+<script src="js/env.js?v=4"></script>
+<script src="js/dynamics.js?v=4"></script>
+<script src="js/objects.js?v=4"></script>
+<script src="js/render-body.js?v=4"></script>
+<script src="js/render-xray.js?v=4"></script>
+<script src="js/render-objects.js?v=4"></script>
+<script src="js/ui.js?v=4"></script>
+<script src="js/main.js?v=4"></script>
 </body>
 </html>

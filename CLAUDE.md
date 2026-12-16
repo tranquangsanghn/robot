@@ -11,7 +11,7 @@
 
 ## Dự án
 
-Web mô phỏng cơ thể người (xương – khớp – cơ, mặt phẳng dọc, động lực học ngược gần đúng) làm nền cho chế tạo robot / huấn luyện mô hình: số liệu xuất ra (góc khớp, mô-men, phản lực đất, kích hoạt cơ) là dữ liệu tham chiếu cho bộ điều khiển robot.
+Phòng thí nghiệm web: mô phỏng cơ thể người (xương – khớp – cơ, mặt phẳng dọc, động lực học ngược gần đúng) và các tác động của môi trường Trái Đất (trọng lực, mặt đất, không khí) lên người, cùng một số model khác (quả bóng, con chó, xe ô tô); làm nền cho chế tạo robot / huấn luyện mô hình: số liệu xuất ra (góc khớp, mô-men, phản lực đất, kích hoạt cơ) là dữ liệu tham chiếu cho bộ điều khiển robot.
 Đây là **mô hình giáo dục, gần đúng**, chưa phải dữ liệu lâm sàng: ưu tiên chạy mượt, dễ hiểu, số liệu hợp lý về độ lớn; ghi rõ chỗ nào là gần đúng.
 
 HTML/CSS/JS thuần: không cần cài đặt, không cần build. Mở `index.html` hoặc chạy `python3 -m http.server`.
@@ -19,12 +19,15 @@ HTML/CSS/JS thuần: không cần cài đặt, không cần build. Mở `index.h
 ```
 index.html          giao diện
 css/style.css
-js/model.js         hồ sơ theo tuổi (6 tháng → 80 tuổi), danh mục hành động theo tuổi, kích thước đoạn, chuyển động mẫu, động học thuận, điểm bám cơ
-js/dynamics.js      COM, phản lực đất, mô-men khớp, kích hoạt cơ (sức cơ, quán tính theo hồ sơ)
-js/render-body.js   màn hình trái "Model" (người trong hộp)
-js/render-xray.js   màn hình phải "Tham số" (X-quang)
-js/ui.js            biểu đồ, bảng, thanh trượt
-js/main.js          vòng lặp mô phỏng, chọn tuổi / chế độ, ghi dữ liệu, xuất CSV
+js/model.js          hồ sơ theo tuổi (6 tháng → 80 tuổi), danh mục hành động theo tuổi, kích thước đoạn, chuyển động mẫu, động học thuận, điểm bám cơ, bộ phận cơ thể (Sim.PARTS)
+js/env.js            môi trường hộp (Sim.ENV, Sim.G, Sim.SURF, Sim.RHO, Sim.BOX), trạng thái lơ lửng / rơi dùng chung (Sim.airStep / airBounds)
+js/dynamics.js       COM, phản lực đất, mô-men khớp, kích hoạt cơ (sức cơ, quán tính theo hồ sơ); chế độ free (lơ lửng / rơi)
+js/objects.js        model khác người trong Sim.OBJ: ball, car, dog (vật lý, actions, parts, rows, CSV, chart)
+js/render-body.js    màn hình trái "Model" (hộp lơ lửng ngoài không gian, sàn theo bề mặt)
+js/render-xray.js    màn hình phải "Tham số" (X-quang người; khung phóng to bộ phận Sim.xrayFrame dùng chung)
+js/render-objects.js vẽ bóng / chó / xe ở cả hai màn hình
+js/ui.js             biểu đồ, bảng, thanh trượt, thẻ bộ phận
+js/main.js           vòng lặp mô phỏng, chọn model / tuổi / hành động / môi trường / bộ phận, ghi dữ liệu, xuất CSV
 ```
 
 Ghi chú:
@@ -32,6 +35,8 @@ Ghi chú:
 - Hành động theo tuổi: `ACTION_SETS` / `Sim.actionsFor(age)` trong `js/model.js` (mã chuyển động trong `Sim.MOTIONS`); ô *Hành động* trong `main.js` dựng lại khi đổi tuổi. Hiện có: trẻ sơ sinh (< 12 tháng: Nằm, Khóc, Uống sữa, Nhìn, Khua tay, Khua chân, Đái, Ị đùn) và nhóm chung (Đi bộ, Chạy, Squat); mọi nhóm đều có Điều khiển tay.
 - Chuyển động có `raw: true` dùng góc nguyên (không co giãn theo hồ sơ tuổi, không nhân `tempo`); `dynamic: true` để tính quán tính. Ngoài góc khớp, chuyển động có thể trả về: `lie`, `neck`, `breath`, `face` (biểu cảm), `drive` (kích hoạt cơ chủ động), đạo cụ / trạng thái (`bottle`, `toy`, `wet`, `poop`, `bladder`, `rectum`, `flow`).
 - Mọi điểm bám/độ dày khi vẽ được định nghĩa cho người lớn 1,75 m và co giãn theo `Sim.S = H / 1.75`.
+- Môi trường: `Sim.setEnv({ gravity, planet, ground, surface, air })` trong `js/env.js`. Mọi tính toán dùng `Sim.G` (trọng trường hiện tại, có thể = 0), `Sim.SURF` (μ, e, crr, sink), `Sim.RHO`; chuẩn hoá "× trọng lượng" dùng `Sim.G0` = 9,81 để không chia cho 0. Không có trọng lực / mặt đất thì vật chuyển sang lơ lửng / rơi (`Sim.airStep`, `Sim.airBounds`); khi đó `Sim.dynamics(..., free = true)`: không GRF, không tải trọng lực.
+- Model khác người: thêm vào `Sim.OBJ` (js/objects.js) đủ giao diện `name, box, actions, parts, create, reset, step, com, focus, rows, csvHead, csvRow, chart, chartRange`; vẽ trong `js/render-objects.js`. Bộ phận người: thêm vào `Sim.PARTS` (focus, zoom, segs, joints, muscles, mass, grf).
 
 Hướng phát triển (xem `README.md`): 3D (Three.js) và mặt phẳng trán, mô hình cơ Hill, nhập motion capture (BVH / C3D), xuất MJCF / URDF cho MuJoCo / Isaac Sim. Làm phần nào thì cập nhật mục đó.
 
@@ -54,14 +59,15 @@ Hướng phát triển (xem `README.md`): 3D (Three.js) và mặt phẳng trán,
 
 ## Nguyên tắc giao diện
 
-- Bố cục cố định: thanh điều khiển trên cùng (tuổi, ô Hành động theo tuổi, tốc độ, tạm dừng, một nút Simple ⇄ Detail, nhãn, ghi dữ liệu, CSV) · hai màn hình canvas (trái: **Model**, phải: **Tham số** – X-quang) · hàng thẻ số liệu (góc khớp, phản lực đất, bảng khớp, kích hoạt cơ, thanh trượt điều khiển tay).
-- Chế độ hiển thị: mặc định **Simple** (chỉ hai màn hình, không chữ thông số trên canvas, không nhãn X-quang, ẩn thẻ số liệu và chú thích; riêng thanh trượt Điều khiển tay vẫn hiện). **Detail** hiện đủ. Phần tử chỉ dành cho Detail gắn class `detail-only`; chữ / nhãn vẽ trên canvas kiểm tra `st.detail`. Thêm tính năng thì thêm vào đúng chỗ, không đổi bố cục khi người dùng chưa yêu cầu.
+- Bố cục cố định: thanh điều khiển trên cùng (Model, tuổi – chỉ với Người, ô Hành động theo model / tuổi, tốc độ, tạm dừng, một nút Simple ⇄ Detail, nhãn, ghi dữ liệu, CSV) · hai màn hình canvas (trái: **Model** – tiêu đề có Trọng lực / Mặt đất / Không khí; phải: **Tham số** – X-quang, tiêu đề có ô Bộ phận, thẻ bộ phận nổi góc phải) · hàng thẻ số liệu (người: góc khớp, phản lực đất, bảng khớp, kích hoạt cơ, thanh trượt điều khiển tay; model khác: một biểu đồ – class `human-only` / `obj-only`).
+- Chế độ hiển thị: mặc định **Simple** (chỉ hai màn hình, không chữ thông số trên canvas, không nhãn X-quang, ẩn thẻ số liệu và chú thích; riêng thanh trượt Điều khiển tay vẫn hiện). **Detail** hiện đủ. Phần tử chỉ dành cho Detail gắn class `detail-only`; chữ / nhãn vẽ trên canvas kiểm tra `st.detail`. Ngoại lệ: khi người dùng chọn một bộ phận (≠ Toàn thân), thẻ bộ phận và nhãn của riêng bộ phận đó hiện ở cả hai chế độ. Thêm tính năng thì thêm vào đúng chỗ, không đổi bố cục khi người dùng chưa yêu cầu.
+- Bộ phận mặc định là *Toàn thân* (màn hình Tham số như cũ); chọn bộ phận thì phóng to bằng `st.xcam` (làm mượt trong `main.js`), vùng ngoài bị làm tối (`Sim.xrayHighlight`). Renderer trả về danh sách điểm `{ id, p }` để bấm chọn bộ phận trên canvas.
 - Mã màu X-quang giữ thống nhất: màu cơ = mức kích hoạt · vòng khớp = mô-men tải · mũi tên vàng = phản lực đất · dấu hồng = trọng tâm.
 - Canvas theo `devicePixelRatio` (`UI.fit()`), vẽ lại mỗi khung trong `frame()`.
 
 ## Nguyên tắc dữ liệu xuất (CSV)
 
-- CSV là đầu ra quan trọng nhất cho robot / huấn luyện: cột có tên rõ kèm đơn vị, thứ tự cột ổn định; thêm cột mới thì thêm vào cuối, không đổi tên / bỏ cột cũ khi chưa được yêu cầu.
+- CSV là đầu ra quan trọng nhất cho robot / huấn luyện: cột có tên rõ kèm đơn vị, thứ tự cột ổn định; thêm cột mới thì thêm vào cuối, không đổi tên / bỏ cột cũ khi chưa được yêu cầu. CSV của người giữ nguyên bộ cột cũ, các cột môi trường nằm cuối; mỗi model khác có bộ cột riêng (`csvHead`), đổi model khi đang ghi thì dừng ghi.
 - Giữ đường dự phòng chép vào clipboard khi trình duyệt chặn tải file.
 
 ## Nguyên tắc hiệu năng
@@ -71,4 +77,4 @@ Hướng phát triển (xem `README.md`): 3D (Three.js) và mặt phẳng trán,
 
 ## Kiểm tra
 
-Trước khi push, mở trang bằng Playwright (Chromium có sẵn), chọn vài độ tuổi và các hành động (Đi bộ / Chạy / Squat / Điều khiển tay; 6 tháng: cả 8 hành động trẻ sơ sinh), đảm bảo không có lỗi console và không có giá trị NaN.
+Trước khi push, mở trang bằng Playwright (Chromium có sẵn), chọn vài độ tuổi và các hành động (Đi bộ / Chạy / Squat / Điều khiển tay; 6 tháng: cả 8 hành động trẻ sơ sinh), các model Quả bóng / Con chó / Xe ô tô với mọi hành động, vài bộ phận, và tắt / đổi trọng lực, mặt đất; đảm bảo không có lỗi console và không có giá trị NaN (kể cả trong thẻ bộ phận).

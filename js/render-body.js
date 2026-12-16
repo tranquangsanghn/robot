@@ -3,7 +3,6 @@
  * ===================================================================== */
 (function () {
   const Sim = window.Sim;
-  Sim.BOX = { halfW: 3.2, height: 2.6, back: 0.7, front: 1.32 };
 
   function capsule(ctx, a, b, ra, rb) {
     const dx = b[0] - a[0], dy = b[1] - a[1];
@@ -279,27 +278,38 @@
     }
   }
 
+  // sao nền (cố định) – hộp là phòng thí nghiệm lơ lửng ngoài không gian
+  const STARS = [];
+  for (let i = 0, seed = 7; i < 120; i++) {
+    seed = (seed * 16807) % 2147483647; const x = seed / 2147483647;
+    seed = (seed * 16807) % 2147483647; const y = seed / 2147483647;
+    seed = (seed * 16807) % 2147483647; STARS.push([x, y, 0.3 + (seed / 2147483647) * 0.9]);
+  }
+
   Sim.renderBody = function (ctx, W, H, st) {
-    const B = Sim.BOX;
+    const B = Sim.BOX, E = Sim.ENV, SF = Sim.SURF;
     const k0 = Math.min((W * 0.86) / (2 * B.halfW), (H * 0.62) / B.height);
     const yh = H * 0.34;
     const Y0 = H * 0.8;
     const D = (Y0 - yh) / k0; // chiều cao camera (m)
     const cx = W / 2;
     const proj = (x, y, q) => [cx + x * k0 * q, yh + D * k0 * q - y * k0 * q];
+    const human = st.model === 'human';
 
-    // nền
+    // nền: không gian
     const bg = ctx.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, '#1a2230'); bg.addColorStop(1, '#0e131b');
+    bg.addColorStop(0, '#0b101a'); bg.addColorStop(1, '#05070c');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    for (const [x, y, r] of STARS) { ctx.fillStyle = `rgba(200,220,255,${0.25 + 0.3 * r})`; ctx.fillRect(x * W, y * H, r, r); }
 
     // camera phóng to quanh người khi nằm (người nằm rất thấp, nhất là em bé)
     const mapX = (x) => cx + x * k0;
-    const fx = mapX(st.px + st.s * st.D.com[0]);
-    const zoom = 1 + (Math.min(5, 3.4 / Sim.H) - 1) * st.lieBlend;
+    const fx = human ? mapX(st.px + st.s * st.D.com[0]) : cx;
+    const lieB = human ? st.lieBlend : 0;
+    const zoom = 1 + (Math.min(5, 3.4 / Sim.H) - 1) * lieB;
     ctx.save();
     if (zoom > 1.001) {
-      ctx.translate(fx + (cx - fx) * st.lieBlend, Y0 + (H * 0.66 - Y0) * st.lieBlend);
+      ctx.translate(fx + (cx - fx) * lieB, Y0 + (H * 0.66 - Y0) * lieB);
       ctx.scale(zoom, zoom);
       ctx.translate(-fx, -Y0);
     }
@@ -312,58 +322,85 @@
       if (fill) { ctx.fillStyle = fill; ctx.fill(); }
       if (stroke) { ctx.strokeStyle = stroke; ctx.stroke(); }
     };
-    // sàn
-    const fl = [proj(-hw, 0, bq), proj(hw, 0, bq), proj(hw, 0, fq), proj(-hw, 0, fq)];
-    const fg = ctx.createLinearGradient(0, fl[0][1], 0, fl[2][1]);
-    fg.addColorStop(0, '#2a3342'); fg.addColorStop(1, '#3a4556');
-    poly(fl, fg);
-    // lưới sàn
-    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(160,190,220,0.12)';
-    for (let x = -3; x <= 3.001; x += 0.5) {
-      const a = proj(x, 0, bq), b = proj(x, 0, fq);
-      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
-    }
-    for (let i = 0; i <= 6; i++) {
-      const q = bq + ((fq - bq) * i) / 6;
-      const a = proj(-hw, 0, q), b = proj(hw, 0, q);
-      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
-    }
-    // tường sau + hai bên
-    poly([proj(-hw, 0, bq), proj(hw, 0, bq), proj(hw, ht, bq), proj(-hw, ht, bq)], 'rgba(60,80,105,0.35)', 'rgba(120,170,220,0.35)');
+    // trần, tường sau + hai bên (khí quyển: ánh xanh nhạt)
+    const airA = Sim.RHO > 0 ? Math.min(1, 0.4 + Sim.RHO / 3) : 0;
+    poly([proj(-hw, ht, bq), proj(hw, ht, bq), proj(hw, ht, fq), proj(-hw, ht, fq)], 'rgba(60,80,105,0.18)', 'rgba(120,170,220,0.3)');
+    poly([proj(-hw, 0, bq), proj(hw, 0, bq), proj(hw, ht, bq), proj(-hw, ht, bq)], `rgba(${60 + 20 * airA},${80 + 40 * airA},${105 + 60 * airA},0.35)`, 'rgba(120,170,220,0.35)');
     poly([proj(-hw, 0, bq), proj(-hw, ht, bq), proj(-hw, ht, fq), proj(-hw, 0, fq)], 'rgba(70,95,125,0.22)', 'rgba(120,170,220,0.3)');
     poly([proj(hw, 0, bq), proj(hw, ht, bq), proj(hw, ht, fq), proj(hw, 0, fq)], 'rgba(70,95,125,0.22)', 'rgba(120,170,220,0.3)');
+    // sàn theo bề mặt (không có mặt đất: khoảng trống, chỉ còn viền nét đứt)
+    const fl = [proj(-hw, 0, bq), proj(hw, 0, bq), proj(hw, 0, fq), proj(-hw, 0, fq)];
+    if (E.ground) {
+      const fg = ctx.createLinearGradient(0, fl[0][1], 0, fl[2][1]);
+      fg.addColorStop(0, SF.color[0]); fg.addColorStop(1, SF.color[1]);
+      poly(fl, fg);
+      ctx.lineWidth = 1; ctx.strokeStyle = SF.line;
+      const gx = hw > 5 ? 1 : 0.5;
+      ctx.beginPath();
+      for (let x = -Math.floor(hw / gx) * gx; x <= hw + 1e-6; x += gx) { const a = proj(x, 0, bq), b = proj(x, 0, fq); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
+      for (let i = 0; i <= 6; i++) { const q = bq + ((fq - bq) * i) / 6, a = proj(-hw, 0, q), b = proj(hw, 0, q); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
+      ctx.stroke();
+    } else {
+      ctx.setLineDash([6, 6]); ctx.lineWidth = 1;
+      poly(fl, 'rgba(0,0,0,0.35)', 'rgba(140,200,255,0.4)');
+      ctx.setLineDash([]);
+    }
     // thước đo trên tường sau
     ctx.fillStyle = 'rgba(180,210,240,0.45)'; ctx.font = '10px system-ui';
-    for (let y = 0.5; y <= 2.01; y += 0.5) {
-      const a = proj(-hw, y, bq), b = proj(-hw + 0.15, y, bq);
+    for (let y = 0.5; y <= ht - 0.3; y += 0.5) {
+      const a = proj(-hw, y, bq), b = proj(-hw + 0.15 * (hw / 3.2), y, bq);
       ctx.strokeStyle = 'rgba(180,210,240,0.35)';
       ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
       ctx.fillText(y.toFixed(1) + ' m', b[0] + 3, b[1] + 3);
     }
-
-    // thảm khi nằm
-    if (st.lieBlend > 0.01) {
-      const xc = st.px + st.s * st.D.com[0], x0 = xc - 0.75 * Sim.H, x1 = xc + 0.75 * Sim.H;
-      poly([proj(x0, 0, 0.9), proj(x1, 0, 0.9), proj(x1, 0, 1.1), proj(x0, 0, 1.1)], `rgba(240,160,190,${0.55 * st.lieBlend})`, `rgba(255,210,225,${0.7 * st.lieBlend})`);
+    // mũi tên trọng lực trên tường sau (độ dài theo g)
+    if (Sim.G > 0) {
+      const a = proj(hw - 0.35 * (hw / 3.2), ht - 0.15, bq), L = Math.min(110, 14 + 7 * Sim.G);
+      Sim.arrow(ctx, a, [a[0], a[1] + L], 'rgba(255,120,220,0.55)', 2);
+      ctx.fillStyle = 'rgba(255,150,230,0.7)'; ctx.font = 'italic 12px system-ui'; ctx.fillText('g', a[0] + 6, a[1] + 14);
     }
 
-    // dấu chân
-    for (const fp of st.footprints) {
-      const a = Math.max(0, 1 - fp.age / 6);
-      ctx.fillStyle = `rgba(150,200,255,${0.25 * a})`;
-      ctx.beginPath(); ctx.ellipse(mapX(fp.x), Y0 + (fp.side === 'R' ? 4 : -4), 0.09 * k0, 0.022 * k0, 0, 0, Math.PI * 2); ctx.fill();
+    if (human) {
+      // thảm khi nằm
+      if (st.lieBlend > 0.01 && E.ground) {
+        const xc = st.px + st.s * st.D.com[0], x0 = xc - 0.75 * Sim.H, x1 = xc + 0.75 * Sim.H;
+        poly([proj(x0, 0, 0.9), proj(x1, 0, 0.9), proj(x1, 0, 1.1), proj(x0, 0, 1.1)], `rgba(240,160,190,${0.55 * st.lieBlend})`, `rgba(255,210,225,${0.7 * st.lieBlend})`);
+      }
+      // dấu chân
+      if (E.ground) for (const fp of st.footprints) {
+        const a = Math.max(0, 1 - fp.age / 6);
+        ctx.fillStyle = `rgba(150,200,255,${0.25 * a})`;
+        ctx.beginPath(); ctx.ellipse(mapX(fp.x), Y0 + (fp.side === 'R' ? 4 : -4), 0.09 * k0, 0.022 * k0, 0, 0, Math.PI * 2); ctx.fill();
+      }
     }
 
-    // bóng
-    const comX = mapX(st.px + st.s * st.D.com[0]);
-    const sh = ctx.createRadialGradient(comX, Y0, 2, comX, Y0, 0.4 * k0);
-    sh.addColorStop(0, 'rgba(0,0,0,0.45)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = sh;
-    ctx.beginPath(); ctx.ellipse(comX, Y0, 0.4 * k0, 0.07 * k0, 0, 0, Math.PI * 2); ctx.fill();
+    // bóng đổ (mờ dần khi vật ở cao)
+    const com = human ? [st.px + st.s * st.D.com[0], st.D.com[1]] : Sim.OBJ[st.model].com(st.obj);
+    if (E.ground && com[1] > -0.2) {
+      const size = st.model === 'ball' ? 0.13 : st.model === 'car' ? 2.2 : 0.4;
+      const hgt = Math.max(0, com[1] - (human ? 0.9 * Sim.S : st.model === 'dog' ? 0.4 : st.model === 'car' ? 0.55 : Sim.BALL.r));
+      const al = 0.45 * Math.exp(-hgt * 1.2), sx = mapX(com[0]);
+      const sh = ctx.createRadialGradient(sx, Y0, 2, sx, Y0, size * k0);
+      sh.addColorStop(0, `rgba(0,0,0,${al})`); sh.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = sh;
+      ctx.beginPath(); ctx.ellipse(sx, Y0, size * k0, 0.07 * k0 * Math.max(1, size / 0.4), 0, 0, Math.PI * 2); ctx.fill();
+    }
 
-    const map = (p) => [cx + (st.px + st.s * p[0]) * k0, Y0 - p[1] * k0];
-    Sim.drawFigure(ctx, st.D.Kw, map, k0, st.s >= 0 ? 'R' : 'L', { A: st.A });
-    drawProps(ctx, st.D.Kw, st.A, map, k0);
+    if (human) {
+      const sink = E.ground && st.air.supported ? SF.sink : 0; // lún trên cát / đệm
+      const map = (p) => [cx + (st.px + st.s * p[0]) * k0, Y0 - (p[1] - sink) * k0];
+      Sim.drawFigure(ctx, st.D.Kw, map, k0, st.s >= 0 ? 'R' : 'L', { A: st.A });
+      drawProps(ctx, st.D.Kw, st.A, map, k0);
+      if (st.slip > 0.05 && st.air.supported) { // vệt trượt dưới chân trụ
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1.5;
+        for (const s of Sim.SIDES) if (st.D.grf[s].load > 0.3) {
+          const p = map(st.D.Kw[s].ball);
+          ctx.beginPath(); ctx.moveTo(p[0] - 18, p[1] + 2); ctx.lineTo(p[0] + 18, p[1] + 2); ctx.stroke();
+        }
+      }
+    } else {
+      Sim.drawObjectModel(ctx, st, (p) => [cx + p[0] * k0, Y0 - p[1] * k0], k0);
+    }
 
     // cạnh trước của hộp (kính)
     ctx.strokeStyle = 'rgba(140,200,255,0.5)'; ctx.lineWidth = 1.5;
@@ -377,8 +414,11 @@
     // thông tin (chỉ ở chế độ Detail)
     if (!st.detail) return;
     ctx.fillStyle = 'rgba(220,235,250,0.85)'; ctx.font = '12px system-ui';
-    ctx.fillText(`${st.motionName}  ·  t = ${st.time.toFixed(1)} s  ·  pha ${(st.phase % 1 * 100).toFixed(0)}%`, 12, 20);
-    if (st.speedMS != null) ctx.fillText(`vận tốc ≈ ${st.speedMS.toFixed(2)} m/s`, 12, 38);
-    if (st.note) { ctx.fillStyle = 'rgba(255,200,120,0.9)'; ctx.fillText(`* ${st.note}`, 12, st.speedMS != null ? 56 : 38); }
+    ctx.fillText(`${st.motionName}  ·  t = ${st.time.toFixed(1)} s`, 12, 20);
+    const envTxt = `g = ${Sim.G.toFixed(2)} m/s² · ${E.ground ? SF.name : 'không có mặt đất'} · ${Sim.RHO > 0 ? 'có không khí' : 'chân không'}`;
+    ctx.fillStyle = 'rgba(160,200,240,0.75)'; ctx.fillText(envTxt, 12, 38);
+    let y = 56;
+    if (st.speedMS != null) { ctx.fillStyle = 'rgba(220,235,250,0.85)'; ctx.fillText(`vận tốc ≈ ${st.speedMS.toFixed(2)} m/s`, 12, y); y += 18; }
+    if (st.note) { ctx.fillStyle = 'rgba(255,200,120,0.9)'; ctx.fillText(`* ${st.note}`, 12, y); }
   };
 })();
