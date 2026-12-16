@@ -36,6 +36,7 @@ Hướng phát triển (xem `README.md`): 3D (Three.js) và mặt phẳng trán,
 ## Nguyên tắc code
 
 - **Không framework, không build, không thư viện ngoài** (npm / bundler / CDN), trừ khi người dùng yêu cầu rõ. Không có máy chủ / back end: mọi thứ chạy trong trình duyệt.
+- Thẻ `<link>` / `<script>` trong `index.html` có hậu tố `?v=N` để trình duyệt không dùng bản cũ trong cache: sửa CSS/JS thì tăng N.
 - Các file JS nạp theo thứ tự bằng thẻ `<script>` cuối `index.html`; mỗi file là một IIFE gắn hàm / hằng vào **namespace chung `window.Sim`** (`Sim.UI` cho giao diện). Không thêm biến toàn cục khác, không dùng ES module (để mở trực tiếp file `index.html` vẫn chạy). Thêm file mới thì thêm thẻ `<script>` đúng thứ tự phụ thuộc.
 - Tách bạch: `model.js` / `dynamics.js` chỉ tính toán, **không đụng canvas / DOM**; `render-*.js` / `ui.js` chỉ vẽ, đọc dữ liệu, không đổi trạng thái mô phỏng; trạng thái nằm trong `st` của `main.js`.
 - Xoá code / biến / hàm không dùng thay vì để lại.
