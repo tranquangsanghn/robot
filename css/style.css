@@ -22,7 +22,8 @@ button.rec { background: #5a1d1d; border-color: #e05555; }
 .seg button { border-radius: 0; margin-left: -1px; }
 .seg button:first-child { border-radius: 6px 0 0 6px; }
 .seg button:last-child { border-radius: 0 6px 6px 0; }
-.seg button.active { background: #17405a; border-color: var(--accent); color: #fff; }
+.seg button.active, button.view.on { background: #17405a; border-color: var(--accent); color: #fff; }
+button.view { min-width: 74px; }
 .slider, .check { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 select { background: #1d2633; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; cursor: pointer; }
 select:hover { border-color: var(--accent); }

@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Robot</title>
-<meta name="claude:search" content="Mô phỏng sinh cơ học tương tác, chọn tuổi của model từ 6 tháng đến 80 tuổi: bên trái là người đi bộ, chạy hoặc squat trong một chiếc hộp, bên phải là hình X-quang xương, khớp và cơ đang co theo thời gian thực. Có biểu đồ góc khớp, phản lực đất, mô-men khớp, mức kích hoạt cơ và xuất CSV. Giống một bộ mô phỏng huấn luyện robot hình người hay phần mềm phân tích dáng đi.">
-<link rel="stylesheet" href="css/style.css?v=2">
+<meta name="claude:search" content="Mô phỏng sinh cơ học tương tác, chọn tuổi của model từ 6 tháng đến 80 tuổi: bên trái là người đi bộ, chạy, squat, hoặc em bé 6 tháng nằm khóc, bú bình, khua tay chân, tè, ị trong một chiếc hộp, bên phải là hình X-quang xương, khớp và cơ đang co theo thời gian thực. Có biểu đồ góc khớp, phản lực đất, mô-men khớp, mức kích hoạt cơ và xuất CSV. Giống một bộ mô phỏng huấn luyện robot hình người hay phần mềm phân tích dáng đi.">
+<link rel="stylesheet" href="css/style.css?v=3">
 </head>
 <body class="simple">
 <header>
@@ -16,18 +16,10 @@
   </div>
   <div class="controls">
     <label class="slider" title="Chọn tuổi của model cơ thể">Tuổi <select id="ageSel"></select></label>
-    <div class="seg" id="modeSeg">
-      <button data-mode="walk" class="active">Đi bộ</button>
-      <button data-mode="run">Chạy</button>
-      <button data-mode="squat">Squat</button>
-      <button data-mode="manual">Điều khiển tay</button>
-    </div>
+    <label class="slider" title="Danh mục hành động theo độ tuổi">Hành động <select id="modeSel"></select></label>
     <label class="slider">Tốc độ <input type="range" id="speed" min="0.1" max="2" step="0.05" value="1"><span id="speedVal">1.00×</span></label>
     <button id="pauseBtn">⏸ Tạm dừng</button>
-    <div class="seg" id="viewSeg" title="Simple: chỉ hai màn hình · Detail: hiện đủ thông số">
-      <button data-view="simple" class="active">Simple</button>
-      <button data-view="detail">Detail</button>
-    </div>
+    <button id="viewBtn" class="view" title="Bấm để chuyển Simple ⇄ Detail (Simple: chỉ hai màn hình · Detail: hiện đủ thông số)">Simple</button>
     <label class="check detail-only"><input type="checkbox" id="labels" checked> Nhãn</label>
     <button id="recBtn">● Ghi dữ liệu</button>
     <button id="csvBtn" disabled>⬇ CSV</button>
@@ -73,11 +65,11 @@
   mô-men khớp tính bằng tĩnh học + quán tính gần đúng, phản lực đất hướng về trọng tâm. Đây là mô hình giáo dục, chưa phải dữ liệu lâm sàng.
 </footer>
 
-<script src="js/model.js?v=2"></script>
-<script src="js/dynamics.js?v=2"></script>
-<script src="js/render-body.js?v=2"></script>
-<script src="js/render-xray.js?v=2"></script>
-<script src="js/ui.js?v=2"></script>
-<script src="js/main.js?v=2"></script>
+<script src="js/model.js?v=3"></script>
+<script src="js/dynamics.js?v=3"></script>
+<script src="js/render-body.js?v=3"></script>
+<script src="js/render-xray.js?v=3"></script>
+<script src="js/ui.js?v=3"></script>
+<script src="js/main.js?v=3"></script>
 </body>
 </html>

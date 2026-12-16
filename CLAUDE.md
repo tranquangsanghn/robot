@@ -19,7 +19,7 @@ HTML/CSS/JS thuần: không cần cài đặt, không cần build. Mở `index.h
 ```
 index.html          giao diện
 css/style.css
-js/model.js         hồ sơ theo tuổi (6 tháng → 80 tuổi), kích thước đoạn, chuyển động mẫu, động học thuận, điểm bám cơ
+js/model.js         hồ sơ theo tuổi (6 tháng → 80 tuổi), danh mục hành động theo tuổi, kích thước đoạn, chuyển động mẫu, động học thuận, điểm bám cơ
 js/dynamics.js      COM, phản lực đất, mô-men khớp, kích hoạt cơ (sức cơ, quán tính theo hồ sơ)
 js/render-body.js   màn hình trái "Model" (người trong hộp)
 js/render-xray.js   màn hình phải "Tham số" (X-quang)
@@ -29,6 +29,8 @@ js/main.js          vòng lặp mô phỏng, chọn tuổi / chế độ, ghi d�
 
 Ghi chú:
 - Kích thước theo tuổi: `Sim.setAge(age)` trong `js/model.js` (bảng `AGE`). Sau khi đổi tuổi phải gọi lại phần áp dụng trong `main.js` (`applyAge`) để tính lại sức cơ, chiều dài nghỉ của cơ và chuỗi Fourier chậu.
+- Hành động theo tuổi: `ACTION_SETS` / `Sim.actionsFor(age)` trong `js/model.js` (mã chuyển động trong `Sim.MOTIONS`); ô *Hành động* trong `main.js` dựng lại khi đổi tuổi. Hiện có: trẻ sơ sinh (< 12 tháng: Nằm, Khóc, Uống sữa, Nhìn, Khua tay, Khua chân, Đái, Ị đùn) và nhóm chung (Đi bộ, Chạy, Squat); mọi nhóm đều có Điều khiển tay.
+- Chuyển động có `raw: true` dùng góc nguyên (không co giãn theo hồ sơ tuổi, không nhân `tempo`); `dynamic: true` để tính quán tính. Ngoài góc khớp, chuyển động có thể trả về: `lie`, `neck`, `breath`, `face` (biểu cảm), `drive` (kích hoạt cơ chủ động), đạo cụ / trạng thái (`bottle`, `toy`, `wet`, `poop`, `bladder`, `rectum`, `flow`).
 - Mọi điểm bám/độ dày khi vẽ được định nghĩa cho người lớn 1,75 m và co giãn theo `Sim.S = H / 1.75`.
 
 Hướng phát triển (xem `README.md`): 3D (Three.js) và mặt phẳng trán, mô hình cơ Hill, nhập motion capture (BVH / C3D), xuất MJCF / URDF cho MuJoCo / Isaac Sim. Làm phần nào thì cập nhật mục đó.
@@ -45,14 +47,14 @@ Hướng phát triển (xem `README.md`): 3D (Three.js) và mặt phẳng trán,
 
 - Đơn vị SI: mét, kg, giây, Newton, N·m; **góc lưu bằng độ**, đổi sang radian bằng `Sim.RAD` khi tính.
 - Hệ toạ độ local: gốc tại tâm khớp háng, trục f = hướng mặt (phía trước), trục u = hướng lên.
-- Quy ước dấu góc khớp (dương): háng / vai gập (ra trước) · gối gập (cẳng chân ra sau) · khuỷu gập (cẳng tay ra trước) · cổ chân gập mu (mũi chân lên) · thân nghiêng ra trước. Giữ đúng quy ước này ở mọi file, bảng số liệu và CSV.
+- Quy ước dấu góc khớp (dương): háng / vai gập (ra trước) · gối gập (cẳng chân ra sau) · khuỷu gập (cẳng tay ra trước) · cổ chân gập mu (mũi chân lên) · thân nghiêng ra trước · cổ gập (cằm về ngực). `lie` = xoay cả người quanh háng: 0° đứng, 90° nằm ngửa. Giữ đúng quy ước này ở mọi file, bảng số liệu và CSV.
 - Chiều cao / khối lượng lấy theo hồ sơ tuổi (`Sim.H`, `Sim.M`, `Sim.PROFILE`), không hard-code 1,75 m / 70 kg ngoài chỗ làm mốc co giãn; tỉ lệ đoạn / khối lượng theo Winter. Hằng số sinh cơ học đặt tên rõ và ghi nguồn trong chú thích.
 - Hai bên cơ thể: `R` (phải) / `L` (trái), trên giao diện ghi P / T.
 - Kích hoạt cơ nằm trong 0..1, có trễ kích hoạt (~60 ms); đổi cách chia mô-men cho cơ thì giữ tính liên tục (không nhảy giật giữa các khung).
 
 ## Nguyên tắc giao diện
 
-- Bố cục cố định: thanh điều khiển trên cùng (tuổi, chế độ Đi bộ / Chạy / Squat / Điều khiển tay, tốc độ, tạm dừng, Simple / Detail, nhãn, ghi dữ liệu, CSV) · hai màn hình canvas (trái: **Model**, phải: **Tham số** – X-quang) · hàng thẻ số liệu (góc khớp, phản lực đất, bảng khớp, kích hoạt cơ, thanh trượt điều khiển tay).
+- Bố cục cố định: thanh điều khiển trên cùng (tuổi, ô Hành động theo tuổi, tốc độ, tạm dừng, một nút Simple ⇄ Detail, nhãn, ghi dữ liệu, CSV) · hai màn hình canvas (trái: **Model**, phải: **Tham số** – X-quang) · hàng thẻ số liệu (góc khớp, phản lực đất, bảng khớp, kích hoạt cơ, thanh trượt điều khiển tay).
 - Chế độ hiển thị: mặc định **Simple** (chỉ hai màn hình, không chữ thông số trên canvas, không nhãn X-quang, ẩn thẻ số liệu và chú thích; riêng thanh trượt Điều khiển tay vẫn hiện). **Detail** hiện đủ. Phần tử chỉ dành cho Detail gắn class `detail-only`; chữ / nhãn vẽ trên canvas kiểm tra `st.detail`. Thêm tính năng thì thêm vào đúng chỗ, không đổi bố cục khi người dùng chưa yêu cầu.
 - Mã màu X-quang giữ thống nhất: màu cơ = mức kích hoạt · vòng khớp = mô-men tải · mũi tên vàng = phản lực đất · dấu hồng = trọng tâm.
 - Canvas theo `devicePixelRatio` (`UI.fit()`), vẽ lại mỗi khung trong `frame()`.
@@ -69,4 +71,4 @@ Hướng phát triển (xem `README.md`): 3D (Three.js) và mặt phẳng trán,
 
 ## Kiểm tra
 
-Trước khi push, mở trang bằng Playwright (Chromium có sẵn), chọn vài độ tuổi và các chế độ Đi bộ / Chạy / Squat / Điều khiển tay, đảm bảo không có lỗi console và không có giá trị NaN.
+Trước khi push, mở trang bằng Playwright (Chromium có sẵn), chọn vài độ tuổi và các hành động (Đi bộ / Chạy / Squat / Điều khiển tay; 6 tháng: cả 8 hành động trẻ sơ sinh), đảm bảo không có lỗi console và không có giá trị NaN.

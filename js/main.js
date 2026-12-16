@@ -12,6 +12,7 @@
     act: { R: {}, L: {}, C: {} },
     recording: false, rec: [],
     lastPx: -1.5, speedMS: 0,
+    lieBlend: 0, // 0 = đứng, 1 = nằm (làm mượt, dùng để phóng to camera hai màn hình)
   };
   for (const m of Sim.MUSCLES) { st.act.R[m.id] = 0; st.act.L[m.id] = 0; st.act.C[m.id] = 0; }
 
@@ -43,35 +44,48 @@
       og.append(o);
     }
     sel.value = 30;
-    sel.addEventListener('change', () => applyAge(+sel.value));
+    sel.addEventListener('change', () => { applyAge(+sel.value); buildActions(); });
   }
   applyAge(30);
 
-  // ---- điều khiển ----
+  // ---- danh mục hành động theo tuổi ----
   const motion = () => Sim.MOTIONS[st.mode];
-  document.querySelectorAll('#modeSeg button').forEach((b) =>
-    b.addEventListener('click', () => {
-      document.querySelectorAll('#modeSeg button').forEach((x) => x.classList.remove('active'));
-      b.classList.add('active');
-      st.mode = b.dataset.mode;
-      st.phase = 0; st.anchor = null; st.hist = [];
-      if (!motion().locomotion) { st.px = Math.max(-2, Math.min(2, st.px)); }
-      $('manualCard').hidden = st.mode !== 'manual';
-    })
-  );
+  function setMode(key) {
+    st.mode = key;
+    $('modeSel').value = key;
+    st.phase = 0; st.anchor = null; st.hist = [];
+    if (!motion().locomotion) { st.px = Math.max(-2, Math.min(2, st.px)); }
+    $('manualCard').hidden = st.mode !== 'manual';
+  }
+  function buildActions() {
+    const keys = Sim.actionsFor(Sim.PROFILE.age), sel = $('modeSel');
+    sel.innerHTML = '';
+    const og = document.createElement('optgroup');
+    og.label = Sim.PROFILE.group;
+    for (const k of keys) {
+      const o = document.createElement('option');
+      o.value = k; o.textContent = Sim.MOTIONS[k].name;
+      og.append(o);
+    }
+    sel.append(og);
+    setMode(keys.includes(st.mode) ? st.mode : keys[0]);
+  }
+  $('modeSel').addEventListener('change', (e) => setMode(e.target.value));
+  buildActions();
+
+  // ---- điều khiển ----
   $('speed').addEventListener('input', (e) => { st.speed = +e.target.value; $('speedVal').textContent = st.speed.toFixed(2) + '×'; });
   $('pauseBtn').addEventListener('click', () => {
     st.paused = !st.paused;
     $('pauseBtn').textContent = st.paused ? '▶ Tiếp tục' : '⏸ Tạm dừng';
   });
-  // Simple / Detail: Simple chỉ hiện hai màn hình, Detail hiện đủ thông số, nhãn, biểu đồ
-  document.querySelectorAll('#viewSeg button').forEach((b) =>
-    b.addEventListener('click', () => {
-      document.querySelectorAll('#viewSeg button').forEach((x) => x.classList.toggle('active', x === b));
-      st.detail = b.dataset.view === 'detail';
-      document.body.classList.toggle('simple', !st.detail);
-    })
-  );
+  // một nút Simple ⇄ Detail: Simple chỉ hiện hai màn hình, Detail hiện đủ thông số, nhãn, biểu đồ
+  $('viewBtn').addEventListener('click', () => {
+    st.detail = !st.detail;
+    $('viewBtn').textContent = st.detail ? 'Detail' : 'Simple';
+    $('viewBtn').classList.toggle('on', st.detail);
+    document.body.classList.toggle('simple', !st.detail);
+  });
   $('labels').addEventListener('change', (e) => (st.labels = e.target.checked));
   $('recBtn').addEventListener('click', () => {
     st.recording = !st.recording;
@@ -95,7 +109,7 @@
     const h = 0.004; // bước pha cho đạo hàm số
     const E0 = Sim.evaluate(mo, st.phase);
     const Em = Sim.evaluate(mo, st.phase - h), Ep = Sim.evaluate(mo, st.phase + h);
-    const dtp = mo.locomotion || st.mode === 'squat' ? h / rate : 0;
+    const dtp = mo.locomotion || mo.dynamic ? h / rate : 0;
     // gia tốc đứng của chậu (Fourier, mượt) + chia tải theo lịch tiếp đất
     const ydd = dtp > 0 && mo.pyAcc ? mo.pyAcc(st.phase, rate) : 0;
     const share = mo.stance ? { R: Sim.stanceWeight(mo.stance, st.phase), L: Sim.stanceWeight(mo.stance, st.phase + 0.5) } : null;
@@ -131,6 +145,7 @@
     }
     st.lastPx = st.px;
     st.camX += (st.px + st.s * D.com[0] - st.camX) * Math.min(1, dt * 4);
+    st.lieBlend += ((E0.A.lie >= 45 ? 1 : 0) - st.lieBlend) * Math.min(1, dt * 3);
 
     // kích hoạt cơ (có trễ kích hoạt ~ 60 ms)
     const tau = Math.min(1, dt / 0.06);
@@ -157,6 +172,7 @@
       if (m.central) row.push(st.act.C[m.id].toFixed(3));
       else row.push(st.act.R[m.id].toFixed(3), st.act.L[m.id].toFixed(3));
     }
+    row.push((A.lie || 0).toFixed(2), (A.neck || 0).toFixed(2), D.grf.back.F[1].toFixed(1));
     st.rec.push(row.join(','));
   }
   function downloadCSV() {
@@ -168,6 +184,7 @@
       if (m.central) head.push(`act_${m.id}`);
       else head.push(`act_R_${m.id}`, `act_L_${m.id}`);
     }
+    head.push('body_lie_deg', 'neck_deg', 'back_grf_y_N');
     const csv = head.join(',') + '\n' + st.rec.join('\n');
     // dự phòng khi trình duyệt chặn tải file (vd. khung nhúng): chép vào clipboard
     if (navigator.clipboard) navigator.clipboard.writeText(csv).then(() => {
@@ -189,7 +206,7 @@
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     const { A, D } = step(dt);
-    const view = { ...st, D, A, motionName: `${Sim.PROFILE.name} · ${motion().name}`, note: Sim.PROFILE.notes[st.mode] || '', speedMS: motion().locomotion ? st.speedMS : null };
+    const view = { ...st, D, A, motionName: `${Sim.PROFILE.name} · ${motion().name}`, note: motion().note || Sim.PROFILE.notes[st.mode] || '', speedMS: motion().locomotion ? st.speedMS : null };
 
     const b = UI.fit(bodyCv);
     Sim.renderBody(b.ctx, b.W, b.H, view);

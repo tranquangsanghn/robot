@@ -22,9 +22,12 @@
   Sim.renderXray = function (ctx, W, H, st) {
     const D = st.D, Kw = D.Kw;
     const zoom = 1 / Math.max(0.5, Math.min(1, Sim.S)); // phóng to khi người nhỏ (trẻ em)
-    const kp = Math.min(H / 2.12, W / 1.25) * zoom; // px/m cho vị trí
+    const kpStand = Math.min(H / 2.12, W / 1.25) * zoom; // px/m cho vị trí
+    const kpLie = Math.min(H / (1.1 * Sim.H), W / (1.6 * Sim.H)); // nằm: người dài theo phương ngang
+    const lb = st.lieBlend;
+    const kp = kpStand + (kpLie - kpStand) * lb;
     const k = kp * Sim.S; // px/m cho kích thước xương, cơ (theo cỡ người)
-    const groundY = H - 0.06 * kp;
+    const groundY = H - 0.06 * kp + (H * 0.78 - (H - 0.06 * kp)) * lb;
     const camX = st.camX;
     const cx = W / 2;
     const toScr = (x, y) => [cx + (x - camX) * kp, groundY - y * kp];
@@ -55,7 +58,7 @@
     oc.setTransform(ctx.getTransform());
     oc.globalCompositeOperation = 'source-over';
     oc.clearRect(0, 0, W, H);
-    Sim.drawFigure(oc, Kw, map, kp, near);
+    Sim.drawFigure(oc, Kw, map, kp, near, { A: st.A });
     oc.globalCompositeOperation = 'source-in';
     oc.fillStyle = 'rgba(120,170,230,1)';
     oc.fillRect(0, 0, W, H);
@@ -204,10 +207,8 @@
       polyFill([SP('trunk', s, 0.0, -0.04), SP('trunk', s, 0.03, -0.095), SP('trunk', s, 0.33, -0.085), SP('trunk', s, 0.12, -0.045)], 1, 0.22);
       bone(SP('trunk', s, -0.01, 0.0), SP('trunk', s, 0.0, 0.1), 0.008, 0.008, 0.006, 1);
       // hộp sọ
-      const ha = Kw.headAngle;
-      const up = [Math.sin(ha), Math.cos(ha)], fw = [Math.cos(ha), -Math.sin(ha)];
       const hs = Sim.S * (Sim.PROFILE.headScale || 1), kh = k * (Sim.PROFILE.headScale || 1);
-      const Hp = (f, u) => (f *= hs, u *= hs, map([Kw.head[0] + fw[0] * f + up[0] * u, Kw.head[1] + fw[1] * f + up[1] * u]));
+      const Hp = (f, u) => map(Sim.headPoint(Kw, f, u));
       const hc2 = Hp(0, 0.01);
       blob(hc2, 0.098 * hs / Sim.S, 0.105 * hs / Sim.S, 0, 1, 0.22);
       ctx.strokeStyle = 'rgba(215,240,255,0.6)'; ctx.lineWidth = Math.max(1.5, 0.007 * k);
@@ -217,6 +218,29 @@
       ctx.fillStyle = 'rgba(1,6,12,0.7)';
       const eye = Hp(0.062, 0.0);
       ctx.beginPath(); ctx.arc(eye[0], eye[1], 0.02 * kh, 0, Math.PI * 2); ctx.fill();
+    };
+
+    // bàng quang / trực tràng (chỉ ở hành động Đái / Ị của trẻ sơ sinh)
+    const drawOrgans = () => {
+      const A = st.A, s = near;
+      ctx.globalCompositeOperation = 'lighter';
+      if (A.bladder != null) {
+        const c = SP('trunk', s, 0.93, 0.055), b = Math.max(0, Math.min(1, A.bladder));
+        ctx.fillStyle = 'rgba(255,215,70,0.35)'; ctx.strokeStyle = 'rgba(255,230,120,0.7)'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.ellipse(c[0], c[1], (0.012 + 0.03 * b) * k, (0.01 + 0.024 * b) * k, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        if (A.flow > 0.05) { // nước tiểu chảy qua niệu đạo
+          const e = SP('trunk', s, 1.1, 0.05);
+          ctx.setLineDash([4, 4]); ctx.lineDashOffset = -st.time * 40;
+          ctx.strokeStyle = `rgba(255,220,80,${0.9 * A.flow})`; ctx.lineWidth = 2.5;
+          ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(e[0], e[1]); ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+      if (A.rectum != null) {
+        const c = SP('trunk', s, 0.97, -0.045), b = Math.max(0, Math.min(1, A.rectum));
+        ctx.fillStyle = 'rgba(190,120,60,0.4)'; ctx.strokeStyle = 'rgba(220,160,100,0.7)'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.ellipse(c[0], c[1], (0.012 + 0.022 * b) * k, (0.01 + 0.018 * b) * k, 0.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
     };
 
     // thứ tự vẽ: phía xa -> trục -> phía gần
@@ -229,6 +253,7 @@
       labels.push({ m, r, side: m.a[2] > 0 ? 1 : -1 });
     }
     drawAxial();
+    drawOrgans();
     for (const m of Sim.MUSCLES) if (!m.central) {
       const r = drawMuscle(m, near, st.act[near][m.id], 1);
       labels.push({ m, r, side: m.a[2] > 0 || m.id === 'tibant' ? 1 : -1 });
@@ -278,10 +303,10 @@
     }
 
     // phản lực đất
-    for (const side of Sim.SIDES) {
+    for (const side of ['R', 'L', 'back']) {
       const g = D.grf[side];
-      if (g.F[1] < 20) continue;
-      const sc = 0.00042;
+      if (g.F[1] < 0.05 * Sim.M * Sim.G) continue;
+      const sc = 0.00042 * (70 / Sim.M) * Sim.S; // độ dài mũi tên theo trọng lượng cơ thể
       const a = map(g.cop), b = map([g.cop[0] + g.F[0] * sc, g.cop[1] + g.F[1] * sc]);
       ctx.strokeStyle = 'rgba(255,220,80,0.9)'; ctx.fillStyle = 'rgba(255,220,80,0.9)'; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();

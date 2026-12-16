@@ -115,6 +115,8 @@
       el.append(l, inp, v);
     };
     add('Thân nghiêng', 'trunk', () => values.trunk, (x) => (values.trunk = x));
+    add('Nằm (xoay người)', 'lie', () => values.lie, (x) => (values.lie = x));
+    add('Cổ gập', 'neck', () => values.neck, (x) => (values.neck = x));
     for (const s of Sim.SIDES) for (const j of Sim.JOINTS) {
       add(`${Sim.JOINT_NAMES[j]} ${s === 'R' ? 'phải' : 'trái'}`, j, () => values[s][j], (x) => (values[s][j] = x));
     }

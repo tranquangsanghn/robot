@@ -7,6 +7,7 @@
  *   hip / shoulder: gập (đùi / cánh tay ra trước)
  *   knee: gập (cẳng chân ra sau)      elbow: gập (cẳng tay ra trước)
  *   ankle: gập mu (mũi chân lên)       trunk: nghiêng thân ra trước
+ *   neck: gập cổ (cằm về ngực)         lie: xoay cả người (0 = đứng, 90 = nằm ngửa)
  * ===================================================================== */
 (function () {
   const Sim = (window.Sim = window.Sim || {});
@@ -85,8 +86,7 @@
       return { amp, offset, trunkAdd: (useT ? t * TODDLER.trunk : 0) + e * AGED.trunk };
     };
     const notes = {};
-    if (age < 1) notes.walk = notes.run = 'thực tế trẻ dưới 12 tháng chưa tự đi được';
-    else if (age < 2) notes.run = 'thực tế trẻ dưới 2 tuổi chưa chạy được';
+    if (age < 2) notes.run = 'thực tế trẻ dưới 2 tuổi chưa chạy được';
     return {
       age, name: Sim.ageLabel(age), group: Sim.ageGroup(age), H, M, strength,
       tempo: lerpTable(AGE.tempo, age), headScale: hr, prop, gait: mix(true), other: mix(false), notes,
@@ -109,6 +109,13 @@
     };
     for (const k in Sim.MOTIONS) delete Sim.MOTIONS[k]._ref;
   };
+
+  // ---- Danh mục hành động theo độ tuổi (mã chuyển động trong Sim.MOTIONS) ----
+  const ACTION_SETS = [
+    { maxAge: 1, keys: ['lie', 'cry', 'feed', 'look', 'wave', 'kick', 'pee', 'poop', 'manual'] }, // trẻ sơ sinh (< 12 tháng)
+    { maxAge: Infinity, keys: ['walk', 'run', 'squat', 'manual'] },
+  ];
+  Sim.actionsFor = (age) => ACTION_SETS.find((g) => age < g.maxAge).keys;
 
   Sim.SIDES = ['R', 'L'];
   Sim.JOINTS = ['hip', 'knee', 'ankle', 'shoulder', 'elbow'];
@@ -139,6 +146,16 @@
 
   function legFrom(table, p) {
     return { hip: periodic(table.hip, p), knee: periodic(table.knee, p), ankle: periodic(table.ankle, p) };
+  }
+
+  const TAU = 2 * Math.PI;
+  const smooth = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+  // sóng sin với tần số nguyên trên một chu kỳ (để chuyển động tuần hoàn liền mạch)
+  const wave = (p) => (f, ph) => Math.sin(TAU * f * p + ph);
+  // tư thế nằm ngửa của trẻ sơ sinh + giá trị mặc định cho mặt / đạo cụ
+  const FACE0 = { eyes: 0, mouth: 0, smile: 0, tears: 0, red: 0, suck: 0, sound: 0, ph: 0, brow: 0, grimace: 0 };
+  function baby(o) {
+    return { trunk: 0, lie: 90, flight: 0, breath: 0, drive: {}, ...o, face: { ...FACE0, ...o.face } };
   }
 
   Sim.MOTIONS = {
@@ -180,19 +197,155 @@
         return { trunk: 3 + 38 * s, R: leg(), L: leg(), flight: 0 };
       },
     },
+    // ---- Trẻ sơ sinh (6 tháng): nằm ngửa trên thảm ----
+    // raw: góc dùng nguyên (không co giãn theo hồ sơ tuổi, không nhân nhịp tempo)
+    // dynamic: tính vận tốc / gia tốc khớp cho thành phần quán tính
+    lie: {
+      name: 'Nằm', period: 6, raw: true, dynamic: true,
+      angles(p) {
+        const w = wave(p);
+        return baby({
+          neck: 18 + 3 * w(1, 0.5),
+          R: { hip: 48 + 4 * w(1, 0), knee: 72 + 5 * w(1, 0.8), ankle: 12 + 4 * w(2, 0.3), shoulder: 8 + 4 * w(1, 1.2), elbow: 65 + 6 * w(1, 2) },
+          L: { hip: 52 + 4 * w(1, 2.4), knee: 68 + 5 * w(1, 3), ankle: 10 + 4 * w(2, 1.5), shoulder: 12 + 4 * w(1, 3.3), elbow: 60 + 6 * w(1, 4) },
+          breath: 0.5 - 0.5 * Math.cos(TAU * 4 * p), // ~40 nhịp thở / phút
+          face: { eyes: 0.1, smile: 0.2 },
+        });
+      },
+    },
+    cry: {
+      name: 'Khóc', period: 2.4, raw: true, dynamic: true,
+      angles(p) {
+        const w = wave(p);
+        const q = (p * 2) % 1; // 2 tiếng khóc / chu kỳ: hít vào ngắn rồi gào
+        const wail = smooth(0.12, 0.25, q) * (1 - smooth(0.85, 1, q));
+        return baby({
+          neck: 10 - 8 * wail, // ngửa đầu khi gào
+          R: { hip: 60 + 25 * w(4, 0.5), knee: 70 + 35 * w(4, 1.3), ankle: 15 + 12 * w(4, 2), shoulder: 35 + 30 * w(4, 0), elbow: 75 + 30 * w(4, 1) },
+          L: { hip: 60 + 25 * w(4, 3.6), knee: 70 + 35 * w(4, 4.4), ankle: 15 + 12 * w(4, 5), shoulder: 35 + 30 * w(4, 2.2), elbow: 75 + 30 * w(4, 3.4) },
+          breath: 1 - wail,
+          face: { mouth: 0.35 + 0.65 * wail, eyes: 0.9, tears: 1, red: 0.45 + 0.45 * wail, sound: wail, ph: (p * 4) % 1, brow: 1 },
+          drive: { abdom: 0.25 + 0.45 * wail, erector: 0.1 }, // thở ra gắng sức khi gào
+        });
+      },
+    },
+    feed: {
+      name: 'Uống sữa', period: 12, raw: true, dynamic: true,
+      angles(p) {
+        const w = wave(p);
+        const suck = 0.5 + 0.5 * Math.sin(TAU * 18 * p); // ~1,5 lần mút / giây
+        const milk = p < 0.92 ? 1 - 0.85 * (p / 0.92) : 0.15 + 0.85 * smooth(0.92, 1, p); // cuối chu kỳ: bình mới
+        return baby({
+          neck: 24 + 1.5 * suck,
+          R: { hip: 55 + 6 * w(2, 0), knee: 75 + 8 * w(2, 1), ankle: 12 + 5 * w(2, 2), shoulder: 88 + 2 * suck, elbow: 62 + 2 * w(18, 1) },
+          L: { hip: 50 + 6 * w(2, 2.5), knee: 72 + 8 * w(2, 3.4), ankle: 10 + 5 * w(2, 4), shoulder: 86 + 2 * suck, elbow: 64 + 2 * w(18, 2) },
+          breath: 0.5 - 0.5 * Math.cos(TAU * 8 * p),
+          face: { mouth: 0.15, eyes: 0.4, suck },
+          bottle: milk,
+        });
+      },
+    },
+    look: {
+      name: 'Nhìn', period: 8, raw: true, dynamic: true,
+      angles(p) {
+        const w = wave(p), L = Sim.L;
+        // đồ chơi treo phía trên di chuyển từ trên chân sang trên đầu, mắt và đầu dõi theo
+        const toy = [-L.trunk * 0.6 + L.trunk * 1.1 * Math.sin(TAU * p), Sim.H * 0.55 + 0.03 * Math.sin(TAU * 2 * p)];
+        const headX = -(L.trunk + L.neck + 0.55 * L.head);
+        const gaze = Math.atan2(toy[0] - headX, toy[1]) / Sim.RAD; // 0 = nhìn thẳng lên trần
+        const reach = 0.5 + 0.5 * Math.sin(TAU * p + 0.6);
+        return baby({
+          neck: Math.max(-20, Math.min(50, 12 + 0.6 * gaze)),
+          R: { hip: 55 + 10 * w(4, 0), knee: 70 + 14 * w(4, 0.6), ankle: 12 + 6 * w(4, 1), shoulder: 55 + 25 * reach, elbow: 35 + 10 * w(2, 0.4) },
+          L: { hip: 55 + 10 * w(4, 3.1), knee: 70 + 14 * w(4, 3.7), ankle: 12 + 6 * w(4, 4.1), shoulder: 50 + 25 * reach, elbow: 40 + 10 * w(2, 2) },
+          breath: 0.5 - 0.5 * Math.cos(TAU * 5 * p),
+          face: { eyes: 0, mouth: 0.15, smile: 0.5 },
+          toy,
+        });
+      },
+    },
+    wave: {
+      name: 'Khua tay', period: 2, raw: true, dynamic: true,
+      angles(p) {
+        const w = wave(p);
+        return baby({
+          neck: 16 + 3 * w(4, 1),
+          R: { hip: 52 + 5 * w(2, 0), knee: 72 + 6 * w(2, 1), ankle: 12 + 4 * w(2, 2), shoulder: 70 + 50 * w(4, 0), elbow: 60 + 40 * w(4, 1.2) },
+          L: { hip: 52 + 5 * w(2, 3), knee: 72 + 6 * w(2, 4), ankle: 12 + 4 * w(2, 5), shoulder: 70 + 50 * w(4, 1.8), elbow: 60 + 40 * w(4, 3) },
+          breath: 0.5 - 0.5 * Math.cos(TAU * 3 * p),
+          face: { mouth: 0.4, smile: 0.9 },
+        });
+      },
+    },
+    kick: {
+      name: 'Khua chân', period: 2, raw: true, dynamic: true,
+      angles(p) {
+        const w = wave(p);
+        // đạp: háng, gối duỗi cùng lúc, cổ chân gập lòng; hai chân luân phiên
+        return baby({
+          neck: 18 + 3 * w(4, 0),
+          R: { hip: 55 + 30 * w(4, 0), knee: 65 + 50 * w(4, -0.4), ankle: 5 + 15 * w(4, -0.4), shoulder: 25 + 8 * w(4, 1), elbow: 65 + 8 * w(4, 2) },
+          L: { hip: 55 + 30 * w(4, Math.PI), knee: 65 + 50 * w(4, Math.PI - 0.4), ankle: 5 + 15 * w(4, Math.PI - 0.4), shoulder: 25 + 8 * w(4, 4), elbow: 65 + 8 * w(4, 5) },
+          breath: 0.5 - 0.5 * Math.cos(TAU * 3 * p),
+          face: { mouth: 0.3, smile: 0.8 },
+        });
+      },
+    },
+    pee: {
+      name: 'Đái', period: 10, raw: true, dynamic: true, note: 'cuối chu kỳ thay tã mới',
+      angles(p) {
+        const w = wave(p);
+        const flow = smooth(0.25, 0.32, p) * (1 - smooth(0.52, 0.6, p)); // đang tiểu
+        return baby({
+          neck: 18 + 2 * w(1, 0),
+          R: { hip: 58 + 3 * w(2, 0), knee: 76 + 4 * w(2, 1), ankle: 12, shoulder: 10 + 3 * w(1, 1), elbow: 62 + 4 * w(1, 2) },
+          L: { hip: 56 + 3 * w(2, 3), knee: 74 + 4 * w(2, 4), ankle: 10, shoulder: 12 + 3 * w(1, 3), elbow: 60 + 4 * w(1, 4) },
+          breath: 0.5 - 0.5 * Math.cos(TAU * 7 * p),
+          face: { eyes: 0.25, mouth: 0.1, smile: 0.3 * flow },
+          drive: { abdom: 0.15 * flow },
+          bladder: 1 - smooth(0.25, 0.58, p) + smooth(0.62, 1, p), // độ đầy bàng quang
+          flow,
+          wet: smooth(0.25, 0.6, p) * (1 - smooth(0.88, 0.98, p)), // độ ướt của tã
+        });
+      },
+    },
+    poop: {
+      name: 'Ị đùn', period: 10, raw: true, dynamic: true, note: 'cuối chu kỳ thay tã mới',
+      angles(p) {
+        const w = wave(p);
+        // 3 lần rặn: co gối lên bụng, nín thở, cơ bụng co mạnh (tăng áp lực ổ bụng)
+        let strain = 0;
+        for (const c of [0.22, 0.37, 0.52]) {
+          const x = Math.abs(p - c) / 0.065;
+          if (x < 1) strain = Math.max(strain, 0.5 + 0.5 * Math.cos(Math.PI * x));
+        }
+        return baby({
+          neck: 18 + 15 * strain,
+          R: { hip: 55 + 45 * strain + 3 * w(2, 0), knee: 75 + 30 * strain, ankle: 12 + 8 * strain, shoulder: 15 + 30 * strain, elbow: 70 + 30 * strain },
+          L: { hip: 55 + 45 * strain + 3 * w(2, 2), knee: 75 + 30 * strain, ankle: 12 + 8 * strain, shoulder: 15 + 30 * strain, elbow: 70 + 30 * strain },
+          breath: 0.5 - 0.5 * Math.cos(TAU * 6 * p),
+          face: { eyes: 0.1 + 0.85 * strain, red: 0.9 * strain, mouth: 0.05, brow: strain, grimace: strain },
+          drive: { abdom: 0.85 * strain },
+          rectum: 1 - smooth(0.2, 0.6, p) + smooth(0.65, 1, p), // độ đầy trực tràng
+          poop: smooth(0.2, 0.6, p) * (1 - smooth(0.88, 0.98, p)),
+        });
+      },
+    },
     manual: {
       name: 'Điều khiển tay', period: 1, locomotion: false, manualInput: true,
       values: {
-        trunk: 4,
+        trunk: 4, lie: 0, neck: 0,
         R: { hip: 0, knee: 0, ankle: 0, shoulder: 0, elbow: 15 },
         L: { hip: 0, knee: 0, ankle: 0, shoulder: 0, elbow: 15 },
       },
       angles() {
         const v = this.values;
-        return { trunk: v.trunk, R: { ...v.R }, L: { ...v.L }, flight: 0 };
+        return { trunk: v.trunk, lie: v.lie, neck: v.neck, R: { ...v.R }, L: { ...v.L }, flight: 0 };
       },
     },
   };
+
+  Sim.MOTIONS.squat.dynamic = true;
 
   // Chuỗi Fourier của chiều cao chậu -> gia tốc đứng mượt (dùng cho tổng phản lực đất)
   Sim.prepareMotion = function (mo, N = 256, NH = 4) {
@@ -225,7 +378,7 @@
   };
 
   Sim.LIMITS = {
-    trunk: [-20, 80], hip: [-30, 125], knee: [0, 140], ankle: [-40, 30], shoulder: [-50, 170], elbow: [0, 145],
+    trunk: [-20, 80], lie: [0, 90], neck: [-40, 60], hip: [-30, 125], knee: [0, 140], ankle: [-40, 30], shoulder: [-50, 170], elbow: [0, 145],
   };
 
   // ---- Động học thuận ----
@@ -240,9 +393,8 @@
     const K = { hip: [0, 0] };
     K.shoulder = [Math.sin(tr) * L.trunk, Math.cos(tr) * L.trunk];
     K.neck = add(K.shoulder, [Math.sin(tr) * L.neck, Math.cos(tr) * L.neck]);
-    K.headAngle = tr * 0.35; // đầu gần như giữ thẳng
+    K.headAngle = tr * 0.35 + (A.neck || 0) * r; // đầu gần như giữ thẳng, cộng góc gập cổ
     K.head = add(K.neck, [Math.sin(K.headAngle) * L.head * 0.55, Math.cos(K.headAngle) * L.head * 0.55]);
-    K.abs = {};
     for (const s of Sim.SIDES) {
       const a = A[s], P = {};
       const thighA = (a.hip - A.trunk) * r;
@@ -261,15 +413,38 @@
       P.wrist = add(P.elbow, mul(down(foreA), L.fore));
       P.hand = add(P.wrist, mul(down(foreA + 8 * r), L.hand));
       K[s] = P;
-      K.abs[s] = { thigh: thighA, shank: shankA, foot: pitch, upper: armA, fore: foreA };
     }
+    // nằm: xoay cả người quanh tâm háng ngược chiều kim đồng hồ (90° = nằm ngửa, mặt hướng lên)
+    const lie = (A.lie || 0) * r;
+    K.lie = A.lie || 0;
+    if (lie) {
+      const c = Math.cos(lie), sn = Math.sin(lie);
+      const rot = (p) => [c * p[0] - sn * p[1], sn * p[0] + c * p[1]];
+      K.shoulder = rot(K.shoulder); K.neck = rot(K.neck); K.head = rot(K.head);
+      K.headAngle -= lie;
+      for (const s of Sim.SIDES) for (const k in K[s]) K[s][k] = rot(K[s][k]);
+    }
+    if (A.toy) K.toy = A.toy; // đồ chơi treo (toạ độ sau khi xoay, gốc tại háng)
     return K;
   };
 
-  // Điểm thấp nhất của bàn chân (local) -> chiều cao khung chậu để chân chạm sàn
+  // Điểm trên đầu theo khung đầu: f = hướng mặt, u = hướng đỉnh đầu (mét, cho người lớn, co giãn theo cỡ đầu)
+  Sim.headPoint = function (K, f, u) {
+    const ha = K.headAngle, s = Sim.S * (Sim.PROFILE.headScale || 1);
+    const c = Math.cos(ha), sn = Math.sin(ha);
+    return [K.head[0] + (c * f + sn * u) * s, K.head[1] + (-sn * f + c * u) * s];
+  };
+
+  // Điểm thấp nhất (local) -> chiều cao khung chậu để cơ thể chạm sàn
+  // đứng: bàn chân; nằm: thêm lưng, sau đầu, tay
   Sim.pelvisHeight = function (K, A) {
     let m = Infinity;
     for (const s of Sim.SIDES) m = Math.min(m, K[s].heel[1], K[s].ball[1]);
+    if (A.lie > 0) {
+      for (const s of Sim.SIDES) m = Math.min(m, K[s].toe[1], K[s].elbow[1], K[s].wrist[1], K[s].hand[1]);
+      for (const t of [0.1, 0.5, 0.95]) m = Math.min(m, Sim.segPoint(K, 'trunk', 'R', t, -0.1)[1]);
+      m = Math.min(m, K.head[1] - 0.1 * Sim.S * (Sim.PROFILE.headScale || 1));
+    }
     return -m + (A.flight || 0);
   };
 
@@ -291,6 +466,13 @@
     const A = motion.angles(phase);
     const pf = Sim.PROFILE;
     if (!pf || motion.manualInput) return A;
+    if (motion.raw) {
+      for (const s of Sim.SIDES) for (const j of Sim.JOINTS) {
+        const [lo, hi] = Sim.LIMITS[j];
+        A[s][j] = Math.max(lo, Math.min(hi, A[s][j]));
+      }
+      return A;
+    }
     const ref = motionRef(motion);
     const g = motion.locomotion ? pf.gait : pf.other;
     for (const s of Sim.SIDES) for (const j of Sim.JOINTS) {
@@ -303,7 +485,7 @@
     A.flight = (A.flight || 0) * g.amp.flight * Sim.S;
     return A;
   };
-  Sim.period = (motion) => motion.period * (motion.manualInput ? 1 : Sim.PROFILE.tempo);
+  Sim.period = (motion) => motion.period * (motion.manualInput || motion.raw ? 1 : Sim.PROFILE.tempo);
 
   Sim.evaluate = function (motion, phase) {
     const A = Sim.motionAngles(motion, phase);

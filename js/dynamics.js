@@ -74,6 +74,12 @@
     for (const s of Sim.SIDES) for (const k in parts[s]) acc(parts[s][k]);
     const com = [cx / mt, cy / mt];
 
+    const lying = (E0.A.lie || 0) >= 45;
+    // gia tốc góc khớp (rad/s²) để thêm thành phần quán tính
+    const alpha = (get) => (dt > 0 ? ((get(Ep.A) - 2 * get(E0.A) + get(Em.A)) * r) / (dt * dt) : 0);
+    const vel = (get) => (dt > 0 ? ((get(Ep.A) - get(Em.A)) * r) / (2 * dt) : 0);
+    if (lying) return lyingDynamics(E0, Kw, parts, com, alpha, vel);
+
     // gia tốc đứng của khung chậu -> tổng lực đứng
     let ydd = yddIn != null ? yddIn : dt > 0 ? (Ep.py - 2 * E0.py + Em.py) / (dt * dt) : 0;
     ydd = Math.max(-g, Math.min(3 * g, ydd));
@@ -98,10 +104,7 @@
       const dx = com[0] - c.cop[0], dy = Math.max(0.2, com[1] - c.cop[1]);
       grf[s] = { cop: c.cop, F: [(Fy * dx) / dy, Fy], h: c.h, load: Fy / (M * g) };
     }
-
-    // gia tốc góc khớp (rad/s²) để thêm thành phần quán tính
-    const alpha = (get) => (dt > 0 ? ((get(Ep.A) - 2 * get(E0.A) + get(Em.A)) * r) / (dt * dt) : 0);
-    const vel = (get) => (dt > 0 ? ((get(Ep.A) - get(Em.A)) * r) / (2 * dt) : 0);
+    grf.back = { cop: [com[0], 0], F: [0, 0], h: 0, load: 0 }; // đứng: lưng không chạm sàn
 
     const Mflex = { lumbar: 0 }, omega = {};
     for (const s of Sim.SIDES) {
@@ -125,12 +128,62 @@
     for (const s of Sim.SIDES) upperList.push(parts[s].upper, parts[s].fore, parts[s].hand);
     Mflex.lumbar = FLEX_SIGN.lumbar * -extTorque(Kw.hip, upperList, null) + INERTIA.lumbar * inertiaScale * alpha((A) => A.trunk);
 
-    return { M: Mflex, omega, grf, com, Kw };
+    return { M: Mflex, omega, grf, com, Kw, drive: E0.A.drive };
   };
+
+  // Nằm (gần đúng): sàn đỡ lưng + đầu; chân / tay chạm sàn thì sàn đỡ đúng phần mô-men trọng lực của chi đó
+  // (chi nằm yên trên sàn không cần cơ giữ). Thân được sàn đỡ nên mô-men thắt lưng chỉ còn phần quán tính.
+  function lyingDynamics(E0, Kw, parts, com, alpha, vel) {
+    const M = Sim.M, g = Sim.G;
+    const lowest = (pts) => pts.reduce((a, b) => (b[1] < a[1] ? b : a));
+    // phản lực sàn lên một chi (điểm thấp nhất) để mô-men quanh khớp gốc J của chi ≈ 0
+    const support = (J, list, pts) => {
+      const low = lowest(pts);
+      const h = Math.max(0, low[1]);
+      const w = Math.exp(-Math.pow(h / 0.012, 2));
+      const lever = low[0] - J[0];
+      let wt = 0;
+      for (const q of list) wt += q.m * g;
+      const tg = extTorque(J, list, null);
+      const Fy = Math.abs(lever) > 0.01 ? w * Math.max(0, Math.min(1.5 * wt, -tg / lever)) : 0;
+      return { cop: [low[0], 0], F: [0, Fy], h, load: Fy / (M * g) };
+    };
+    const grf = {}, hand = {};
+    let Fsum = 0;
+    for (const s of Sim.SIDES) {
+      const P = Kw[s], q = parts[s];
+      grf[s] = support(Kw.hip, [q.thigh, q.shank, q.foot], [P.heel, P.ball, P.toe]);
+      hand[s] = support(Kw.shoulder, [q.upper, q.fore, q.hand], [P.elbow, P.wrist, P.hand]);
+      Fsum += grf[s].F[1] + hand[s].F[1];
+    }
+    const Fb = Math.max(0, M * g - Fsum);
+    grf.back = { cop: [com[0], 0], F: [0, Fb], h: 0, load: Fb / (M * g) };
+
+    const Mflex = {}, omega = {};
+    for (const s of Sim.SIDES) {
+      const P = Kw[s], q = parts[s];
+      const G = grf[s].F[1] > 1e-3 ? grf[s] : null, Hd = hand[s].F[1] > 1e-3 ? hand[s] : null;
+      const tau = {
+        hip: extTorque(Kw.hip, [q.thigh, q.shank, q.foot], G),
+        knee: extTorque(P.knee, [q.shank, q.foot], G),
+        ankle: extTorque(P.ankle, [q.foot], G),
+        shoulder: extTorque(Kw.shoulder, [q.upper, q.fore, q.hand], Hd),
+        elbow: extTorque(P.elbow, [q.fore, q.hand], Hd),
+      };
+      Mflex[s] = {}; omega[s] = {};
+      for (const j of Sim.JOINTS) {
+        Mflex[s][j] = FLEX_SIGN[j] * -tau[j] + INERTIA[j] * inertiaScale * alpha((A) => A[s][j]);
+        omega[s][j] = vel((A) => A[s][j]);
+      }
+    }
+    Mflex.lumbar = INERTIA.lumbar * inertiaScale * alpha((A) => A.trunk);
+    return { M: Mflex, omega, grf, com, Kw, drive: E0.A.drive };
+  }
 
   function shiftPose(K, py) {
     const sh = (p) => [p[0], p[1] + py];
-    const out = { hip: sh(K.hip), shoulder: sh(K.shoulder), neck: sh(K.neck), head: sh(K.head), headAngle: K.headAngle };
+    const out = { hip: sh(K.hip), shoulder: sh(K.shoulder), neck: sh(K.neck), head: sh(K.head), headAngle: K.headAngle, lie: K.lie };
+    if (K.toy) out.toy = sh(K.toy);
     for (const s of Sim.SIDES) {
       out[s] = {};
       for (const k in K[s]) out[s][k] = sh(K[s][k]);
@@ -140,8 +193,9 @@
   Sim.shiftPose = shiftPose;
 
   // Kích hoạt mục tiêu (0..1) của một cơ ở một bên
+  // drive: kích hoạt chủ động không sinh mô-men khớp (vd. cơ bụng khi rặn / khóc)
   Sim.muscleTarget = function (m, D, side) {
-    let a = 0;
+    let a = (D.drive && D.drive[m.id]) || 0;
     for (const j in m.roles) {
       const role = m.roles[j];
       const Mj = j === 'lumbar' ? D.M.lumbar : D.M[side][j];
